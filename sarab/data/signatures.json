@@ -1,0 +1,52 @@
+{
+  "_comment": "User-agent signatures. Regexes are matched case-insensitively. AI-agent tools usually drive ordinary scanners (nuclei, sqlmap, ...) so a user agent alone never proves anything: Sarab combines it with behaviour. Contributions welcome.",
+  "ai_tools": [
+    {"name": "ARTEX", "pattern": "artex-[a-z0-9_]+/\\d", "basis": "published rule 'TD ARTEX user agent artex-<role>/1.0' in ThreatDefence/agentic-attack-detections (MIT)"},
+    {"name": "HexStrike", "pattern": "hexstrike", "basis": "name match"},
+    {"name": "PentAGI", "pattern": "pentagi", "basis": "name match"},
+    {"name": "Strix", "pattern": "\\bstrix\\b", "basis": "name match"},
+    {"name": "CyberStrikeAI", "pattern": "cyberstrike", "basis": "name match"},
+    {"name": "PentestGPT", "pattern": "pentestgpt", "basis": "name match"},
+    {"name": "Agent Zero", "pattern": "agent[-_ ]?zero", "basis": "name match"},
+    {"name": "RedAmon", "pattern": "redamon", "basis": "name match"},
+    {"name": "Xalgorix", "pattern": "xalgorix", "basis": "name match"},
+    {"name": "Pentest Swarm AI", "pattern": "pentest[-_ ]?swarm", "basis": "name match"}
+  ],
+  "scanners": [
+    {"name": "Nuclei", "pattern": "nuclei"},
+    {"name": "sqlmap", "pattern": "sqlmap"},
+    {"name": "Nikto", "pattern": "nikto"},
+    {"name": "Nmap", "pattern": "nmap scripting engine|\\bnmap\\b"},
+    {"name": "masscan", "pattern": "masscan"},
+    {"name": "zgrab", "pattern": "zgrab"},
+    {"name": "gobuster", "pattern": "gobuster"},
+    {"name": "ffuf", "pattern": "fuzz faster u fool|\\bffuf\\b"},
+    {"name": "feroxbuster", "pattern": "feroxbuster"},
+    {"name": "dirsearch", "pattern": "dirsearch"},
+    {"name": "DirBuster/dirb", "pattern": "dirbuster|\\bdirb\\b"},
+    {"name": "wfuzz", "pattern": "wfuzz"},
+    {"name": "WPScan", "pattern": "wpscan"},
+    {"name": "OWASP ZAP", "pattern": "\\bzap\\b|owasp"},
+    {"name": "Acunetix", "pattern": "acunetix"},
+    {"name": "Nessus", "pattern": "nessus"},
+    {"name": "OpenVAS", "pattern": "openvas"},
+    {"name": "WhatWeb", "pattern": "whatweb"},
+    {"name": "katana", "pattern": "katana"},
+    {"name": "Hydra", "pattern": "hydra"},
+    {"name": "Internet-wide scanner", "pattern": "censysinspect|expanse|shodan|internet-measurement|l9explore|netcraft"}
+  ],
+  "libraries": [
+    {"name": "python-requests", "pattern": "python-requests"},
+    {"name": "Python urllib", "pattern": "python-urllib"},
+    {"name": "aiohttp", "pattern": "aiohttp"},
+    {"name": "python-httpx", "pattern": "python-httpx"},
+    {"name": "curl", "pattern": "^curl/"},
+    {"name": "Wget", "pattern": "^wget/"},
+    {"name": "Go HTTP client", "pattern": "go-http-client"},
+    {"name": "okhttp", "pattern": "okhttp"},
+    {"name": "Java", "pattern": "^java/"},
+    {"name": "libwww-perl", "pattern": "libwww-perl"},
+    {"name": "Node HTTP client", "pattern": "node-fetch|axios|undici|\\bnode\\b"},
+    {"name": "Headless browser", "pattern": "headlesschrome|phantomjs|playwright|puppeteer"}
+  ]
+}
