@@ -1,0 +1,17 @@
+CS365 Sarab
+Copyright (C) 2026 InfoSec4TC FZE, Sharjah Publishing City Free Zone, Sharjah, UAE
+
+Required Notice: Copyright (C) 2026 InfoSec4TC FZE (https://infosec4tc.com). CS365 Sarab by InfoSec4TC FZE.
+
+This software is source-available under the PolyForm Noncommercial License 1.0.0 with an additional permission for
+internal protection use. See the LICENSE file. It may not be sold, resold, offered as a paid product or service, or
+included in a commercial product without a commercial licence from InfoSec4TC FZE. Every copy and every use must
+keep the credit "CS365 Sarab by InfoSec4TC FZE".
+
+The software comes as is, without any warranty. Commercial licences are available from InfoSec4TC FZE.
+
+Third-party material
+--------------------
+The ARTEX user-agent pattern in sarab/data/signatures.json follows a detection rule published in
+ThreatDefence/agentic-attack-detections (https://github.com/ThreatDefence/agentic-attack-detections), MIT License.
+No code from that project is included.

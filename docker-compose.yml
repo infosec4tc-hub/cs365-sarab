@@ -1,0 +1,24 @@
+services:
+  sarab:
+    build: .
+    image: cs365-sarab:latest
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 64
+    ports:
+      - "8080:8080"      # web fake doors
+      - "2222:2222"      # SSH look-alike
+      - "2323:2323"      # Telnet look-alike
+      - "6379:6379"      # Redis look-alike
+      - "502:5020"       # Modbus look-alike (industrial controllers)
+      - "127.0.0.1:8844:8844"   # dashboard, this machine only
+    volumes:
+      - sarab-data:/var/lib/sarab
+      - sarab-logs:/var/log/sarab
+      # - ./sarab.conf:/etc/sarab/sarab.conf:ro
+volumes:
+  sarab-data:
+  sarab-logs:
