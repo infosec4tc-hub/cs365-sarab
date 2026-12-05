@@ -1,0 +1,42 @@
+<!--
+  CS365 Sarab - sample Wazuh rules. Copy to /var/ossec/etc/rules/sarab_rules.xml on the Wazuh manager.
+  Starting point only: test with wazuh-logtest before relying on it, and change the rule ids if they
+  clash with your own custom rules.
+-->
+<group name="sarab,deception,">
+
+  <rule id="100900" level="3">
+    <decoded_as>json</decoded_as>
+    <field name="program">^sarab$</field>
+    <description>Sarab: fake door activity from $(src_ip)</description>
+  </rule>
+
+  <rule id="100901" level="7">
+    <if_sid>100900</if_sid>
+    <field name="type">^alert$</field>
+    <field name="level">^medium$</field>
+    <description>Sarab alert (medium): $(src_ip) is probing fake doors</description>
+  </rule>
+
+  <rule id="100902" level="10">
+    <if_sid>100900</if_sid>
+    <field name="type">^alert$</field>
+    <field name="level">^high$</field>
+    <description>Sarab alert (high): $(src_ip) is attacking fake doors</description>
+  </rule>
+
+  <rule id="100903" level="13">
+    <if_sid>100900</if_sid>
+    <field name="type">^alert$</field>
+    <field name="level">^critical$</field>
+    <description>Sarab alert (critical): $(src_ip) used fake credentials or attacked a fake controller</description>
+  </rule>
+
+  <rule id="100904" level="13">
+    <if_sid>100900</if_sid>
+    <field name="type">^alert$</field>
+    <field name="ai_likelihood">^high$</field>
+    <description>Sarab alert: $(src_ip) behaves like an AI attack agent</description>
+  </rule>
+
+</group>

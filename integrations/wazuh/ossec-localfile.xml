@@ -1,0 +1,13 @@
+<!-- Add inside <ossec_config> in /var/ossec/etc/ossec.conf on the Wazuh agent installed on the Sarab machine. -->
+<localfile>
+  <log_format>json</log_format>
+  <location>/var/log/sarab/alerts.jsonl</location>
+</localfile>
+
+<!-- Optional: every single event. Much more volume. -->
+<!--
+<localfile>
+  <log_format>json</log_format>
+  <location>/var/log/sarab/events.jsonl</location>
+</localfile>
+-->
