@@ -1,0 +1,10 @@
+/var/log/sarab/*.jsonl {
+    weekly
+    rotate 12
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+    su sarab sarab
+}
