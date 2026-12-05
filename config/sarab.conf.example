@@ -1,0 +1,66 @@
+# CS365 Sarab configuration. Copy to /etc/sarab/sarab.conf (the installer does this for you).
+# Lines starting with # are comments. Restart after changes: sudo systemctl restart sarab
+
+[sarab]
+# A name for this sensor. It appears in every alert.
+name = sarab-01
+# Alert language: en, ar or both
+language = both
+data_dir = /var/lib/sarab
+log_dir = /var/log/sarab
+
+[http]
+# Web fake doors. 80 and 8080 are what scanners try first.
+bind = 0.0.0.0
+ports = 8080
+# Optional HTTPS doors. The installer can create a self-signed certificate for you.
+tls_ports =
+tls_cert =
+tls_key =
+# The invented company shown on the fake pages. Use any name that is NOT your real company.
+brand = Northgate Logistics
+server_header = nginx
+# Slow answers that waste an automated visitor's time. Seconds per page of the endless archive.
+tarpit = yes
+tarpit_delay = 3
+# Set to yes ONLY if Sarab sits behind your own reverse proxy that sets X-Forwarded-For.
+trust_forwarded_for = no
+
+[tcp]
+# Other fake doors. Set a port to 0 to switch a door off.
+bind = 0.0.0.0
+ssh = 2222
+telnet = 2323
+redis = 6379
+# Modbus is the language of industrial controllers. The real port is 502.
+modbus = 502
+
+[inventory]
+# Tell Sarab what you REALLY run, so alerts can say "you run this: check it first".
+# Words: wordpress, php, phpmyadmin, vpn, firewall, java, api, exchange, router, ot, ssh, telnet, redis, admin
+products =
+
+[alerts]
+# Send alerts from this level up: low, medium, high, critical
+min_level = medium
+# Any HTTPS address that accepts a JSON POST (Slack, Teams, n8n, Make, your own).
+webhook_url =
+# Telegram: create a bot with @BotFather, then put its token and your chat id here.
+telegram_bot_token =
+telegram_chat_id =
+
+[dashboard]
+# Local dashboard. Keep it on 127.0.0.1 and reach it through an SSH tunnel.
+enabled = yes
+bind = 127.0.0.1
+port = 8844
+
+[limits]
+max_connections = 300
+max_per_ip = 20
+# Forget a visitor after this many quiet minutes.
+session_minutes = 30
+
+[trust]
+# Addresses that should never raise alerts (your own scanner, your monitoring). Comma separated, CIDR allowed.
+ignore_ips =
