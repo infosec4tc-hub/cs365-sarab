@@ -124,6 +124,29 @@ class Units(unittest.TestCase):
                 config.load(fh.name)
             os.unlink(fh.name)
 
+    def test_firewall_never_blocks_loopback_or_trusted(self):
+        from datetime import datetime, timezone
+        from sarab import firewall
+        later = datetime.fromtimestamp(time.time() + 600, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        gone = datetime.fromtimestamp(time.time() - 5, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "blocklist.txt")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(f"# head\n203.0.113.9  # until={later}\n2001:db8::7  # until={later}\n127.0.0.5  # until={later}\n"
+                         f"10.1.2.3  # until={later}\n198.51.100.1  # until={gone}\nnot-an-ip  # until={later}\n")
+            cfg = config.Config()
+            cfg.ignore_nets = [__import__("ipaddress").ip_network("10.0.0.0/8")]
+            entries = firewall.read_blocklist(path, cfg)
+            self.assertEqual([ip for ip, _ in entries], ["203.0.113.9", "2001:db8::7"])
+            rules = firewall.ruleset(entries)
+            self.assertIn("203.0.113.9 timeout", rules)
+            self.assertIn("2001:db8::7 timeout", rules)
+            self.assertTrue(rules.startswith("add table inet sarab\ndelete table inet sarab\n"))
+            import shutil, subprocess
+            if shutil.which("nft") and os.geteuid() == 0:      # let the kernel check the syntax without applying it
+                check = subprocess.run(["nft", "-c", "-f", "-"], input=rules, text=True, capture_output=True)
+                self.assertEqual(check.returncode, 0, check.stderr)
+
     def test_example_config_loads(self):
         cfg = config.load(os.path.join(os.path.dirname(__file__), "..", "config", "sarab.conf.example"))
         self.assertEqual(cfg.http_ports, [8080])
@@ -331,6 +354,31 @@ class Rotation(unittest.TestCase):
                 s = server.engine.sessions["127.0.2.2"]
                 self.assertIn("stale_recon", s.signals)
                 self.assertIn(s.ai, ("medium", "high"))
+
+    def test_isolation_survives_a_restart(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = selftest_config(tmp)
+            from sarab.engine import Engine
+            first = Engine(cfg)
+            first.record("198.51.100.7", "http", 80, "secret_read", signals=("touched", "secret_read", "honeytoken_used"))
+            self.assertTrue(first.is_isolated("198.51.100.7"))
+            again = Engine(cfg)
+            self.assertTrue(again.is_isolated("198.51.100.7"))
+            self.assertFalse(again.is_isolated("198.51.100.8"))
+
+
+class Demo(unittest.TestCase):
+    def test_demo_shows_all_four_defences(self):
+        import io
+        from sarab import demo
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp:
+            with Background(selftest_config(tmp)) as server:
+                ok = demo.run(server, ["en", "ar"], pause=0, verbose=False, out=out)
+        text = out.getvalue()
+        self.assertTrue(ok, text)
+        self.assertEqual(text.count("  PASS  "), 15)   # 5 checks x 2 languages + 5 summary lines
+        self.assertNotIn("FAIL", text)
 
 
 if __name__ == "__main__":

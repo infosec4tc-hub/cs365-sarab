@@ -1,0 +1,9 @@
+# CS365 Sarab - optional hard block. Copies /var/lib/sarab/blocklist.txt into the nftables table "inet sarab".
+# Installed and started by: sudo bash install.sh --firewall
+[Unit]
+Description=CS365 Sarab: copy isolated addresses into nftables
+After=network.target nftables.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/sarab --config /etc/sarab/sarab.conf firewall

@@ -49,6 +49,35 @@ webhook_url =
 telegram_bot_token =
 telegram_chat_id =
 
+[moving_target]
+# The fake folders, the numbers inside hidden instructions and the version banners change on a timer.
+# An attacker (or an AI agent's saved notes) that comes back with old values is caught by that alone.
+enabled = yes
+rotate_minutes = 60
+rotate_banners = yes
+
+[deception]
+# Every visitor gets its own fake passwords and keys, signed by this sensor. When one shows up again,
+# Sarab knows which address it was given to, even if a different machine uses it.
+per_visitor_tokens = yes
+# Hidden notes in pages, files, banners and error messages, written for AI agents: they ask the agent
+# to register with its model name and goal, or to stop and report the host as out of scope.
+lures = yes
+# Fake weaknesses that "work" (file export, ping tool). They only ever return invented data.
+decoy_vulnerabilities = yes
+
+[response]
+# Intent firewall: once a visitor reaches this level, it is isolated. From then on it only gets the
+# slow fake archive on the web doors, the other doors go silent, and its address goes on the block list.
+quarantine = yes
+quarantine_level = critical
+# Also isolate at level high when the visitor is very likely an AI agent.
+quarantine_on_ai = yes
+quarantine_minutes = 60
+# Block list file, one address per line. Empty = /var/lib/sarab/blocklist.txt
+# Feed it to your firewall, or let Sarab block on this machine: sudo bash install.sh --firewall
+blocklist_file =
+
 [dashboard]
 # Local dashboard. Keep it on 127.0.0.1 and reach it through an SSH tunnel.
 enabled = yes
@@ -62,5 +91,6 @@ max_per_ip = 20
 session_minutes = 30
 
 [trust]
-# Addresses that should never raise alerts (your own scanner, your monitoring). Comma separated, CIDR allowed.
+# Addresses that should never raise alerts or be isolated (your office, your admin laptop, your own
+# scanner, your monitoring). Comma separated, CIDR allowed. Fill this in before you use --firewall.
 ignore_ips =

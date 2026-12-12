@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LicenseRef-CS365-Sarab (PolyForm-Noncommercial-1.0.0 with additional permission, see LICENSE)
 # Copyright (C) 2026 InfoSec4TC FZE
-"""Command line: sarab run | selftest | simulate | report | tokens | check | version"""
+"""Command line: sarab run | selftest | demo | simulate | report | blocklist | tokens | check | version"""
 
 from __future__ import annotations
 
@@ -9,7 +9,9 @@ import asyncio
 import collections
 import json
 import os
+import random
 import signal
+import subprocess
 import sys
 import tempfile
 import threading
@@ -20,7 +22,7 @@ from . import __version__, config as config_mod, i18n, simulate
 from .advice import Families
 from .server import Server
 
-BANNER = f"CS365 Sarab {__version__} - fake doors for AI-driven attackers. by InfoSec4TC FZE. Free for noncommercial and internal protection use; see LICENSE."
+BANNER = f"CS365 Sarab {__version__} - deception and automatic isolation for AI-driven attackers. by InfoSec4TC FZE. Free for noncommercial and internal protection use; see LICENSE."
 
 
 def _load(args):
@@ -148,14 +150,59 @@ def cmd_selftest(args) -> int:
     return 0 if ok else 1
 
 
+def _source(args, host: str):
+    """On this machine, every simulated attacker gets a fresh 127.0.x.y address, so runs never mix
+    and an earlier isolation never hides a new run."""
+    if args.source:
+        return args.source
+    if host.startswith("127."):
+        return f"127.0.{random.randint(30, 250)}.{random.randint(2, 250)}"
+    return None
+
+
 def cmd_simulate(args) -> int:
     print("Sending test visitor '%s' to %s:%s. Use this only against your own Sarab sensor." % (args.profile, args.host, args.port))
-    func = simulate.PROFILES[args.profile]
+    tcp_ports = {k: v for k, v in (("modbus", args.modbus_port), ("redis", args.redis_port), ("ssh", args.ssh_port)) if v}
+    source = _source(args, args.host)
+    if source:
+        print(f"  from {source}")
     if args.profile == "ai-agent":
-        tcp_ports = {k: v for k, v in (("modbus", args.modbus_port), ("redis", args.redis_port), ("ssh", args.ssh_port)) if v}
-        func(args.host, args.port, tcp_ports=tcp_ports)
+        simulate.ai_agent(args.host, args.port, source, tcp_ports=tcp_ports, think=args.think)
+    elif args.profile == "ai-swarm":
+        notes = simulate.ai_agent(args.host, args.port, source, tcp_ports=tcp_ports, think=args.think, maze_steps=1)
+        partner = _source(argparse.Namespace(source=None), args.host) if args.host.startswith("127.") else None
+        print(f"  second machine of the same swarm{' from ' + partner if partner else ''}, reusing what the first one stole:")
+        simulate.swarm_partner(args.host, args.port, notes, partner)
     else:
-        func(args.host, args.port)
+        simulate.PROFILES[args.profile](args.host, args.port, source)
+    return 0
+
+
+def cmd_demo(args) -> int:
+    from . import demo
+
+    print(BANNER + "\n")
+    return demo.main(i18n.langs(args.lang), args.pause, not args.quiet)
+
+
+def cmd_blocklist(args) -> int:
+    cfg = _load(args)
+    path = cfg.blocklist_path
+    if args.clear:
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("# CS365 Sarab block list. Cleared by hand.\n")
+        print(f"Cleared {path}. Restart Sarab (sudo systemctl restart sarab) so the running copy forgets them too.")
+        return 0
+    if not os.path.isfile(path):
+        print(f"No block list yet at {path}. It appears the first time Sarab isolates an address.")
+        return 1
+    with open(path, encoding="utf-8") as fh:
+        lines = [line.rstrip("\n") for line in fh]
+    active = [line for line in lines if line and not line.startswith("#")]
+    for line in active if args.plain else lines:
+        print(line.split()[0] if args.plain else line)
+    if not args.plain:
+        print(f"\n{len(active)} isolated address(es). File: {path}")
     return 0
 
 
@@ -179,7 +226,23 @@ def cmd_check(args) -> int:
     print(f"  other doors: {cfg.tcp_doors}")
     print(f"  inventory:   {cfg.inventory or '(empty - tell Sarab what you really run to get sharper advice)'}")
     print(f"  alerts:      min level {cfg.min_level}; webhook {'on' if cfg.webhook_url else 'off'}; telegram {'on' if cfg.telegram_bot_token else 'off'}")
+    print(f"  moving target: {'every ' + str(cfg.rotate_minutes) + ' min' if cfg.moving_target else 'off'}; "
+          f"per-visitor secrets {'on' if cfg.per_visitor_tokens else 'off'}; AI traps {'on' if cfg.lures else 'off'}; "
+          f"fake weaknesses {'on' if cfg.decoy_vulnerabilities else 'off'}")
+    print(f"  isolation:   {'at ' + cfg.quarantine_level + (', or high + likely AI' if cfg.quarantine_on_ai else '') + ' for ' + str(cfg.quarantine_minutes) + ' min' if cfg.quarantine else 'off'}; block list {cfg.blocklist_path}")
+    if not cfg.ignore_nets:
+        print("  trust:       ignore_ips is empty. Add your own admin and office addresses so you never isolate yourself.")
     return 0
+
+
+def _isolated_now(path: str) -> int:
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return sum(1 for line in fh if not line.startswith("#") and "until=" in line
+                       and line.split("until=", 1)[1].split()[0] > now)
+    except OSError:
+        return 0
 
 
 def cmd_report(args) -> int:
@@ -207,15 +270,16 @@ def cmd_report(args) -> int:
     for level, _ in sources.values():
         levels[level] += 1
     ai = sum(1 for _, likelihood in sources.values() if likelihood == "high")
+    isolated = _isolated_now(cfg.blocklist_path)
     for lang in i18n.langs(args.lang or cfg.language):
         if lang == "ar":
             print(f"\nتقرير سراب - آخر {args.hours} ساعة - {cfg.name}")
-            print(f"الأحداث: {total} | المصادر: {len(sources)} | وكلاء ذكاء اصطناعي محتملون: {ai}")
+            print(f"الأحداث: {total} | المصادر: {len(sources)} | وكلاء ذكاء اصطناعي محتملون: {ai} | معزولون الآن: {isolated}")
             print("المصادر حسب المستوى: " + "، ".join(f"{i18n.pick(i18n.TEXT[l], 'ar')}: {levels[l]}" for l in config_mod.LEVELS))
             print("افحص هذه أولاً:")
         else:
             print(f"\nSarab report - last {args.hours} h - {cfg.name}")
-            print(f"Events: {total} | Sources: {len(sources)} | Likely AI agents: {ai}")
+            print(f"Events: {total} | Sources: {len(sources)} | Likely AI agents: {ai} | Isolated now: {isolated}")
             print("Sources by level: " + ", ".join(f"{l}: {levels[l]}" for l in config_mod.LEVELS))
             print("Check these first:")
         ranked = sorted(looked.items(), key=lambda kv: (not families.in_inventory(kv[0], cfg.inventory), -kv[1]))
@@ -225,6 +289,27 @@ def cmd_report(args) -> int:
             print(f"  * {title}{mark} ({hits}): {advice}")
         if not ranked:
             print("  -")
+    return 0
+
+
+def cmd_firewall(args) -> int:
+    from . import firewall
+
+    cfg = _load(args)
+    if args.remove:
+        firewall.remove()
+        print("Removed the nftables table 'inet sarab'. Nothing else was changed.")
+        return 0
+    if not cfg.ignore_nets:
+        print("Warning: [trust] ignore_ips is empty. Add your own office and admin addresses there so you can never block yourself.")
+    try:
+        count, script = firewall.sync(cfg.blocklist_path, cfg, dry_run=args.dry_run)
+    except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
+        print(f"sarab: {exc}")
+        return 1
+    if args.dry_run:
+        print(script, end="")
+    print(f"{count} isolated address(es) {'would be' if args.dry_run else 'are now'} blocked on this machine by nftables (table inet sarab).")
     return 0
 
 
@@ -239,17 +324,32 @@ def main(argv=None) -> int:
     p.add_argument("--lang", default="en", choices=("en", "ar", "both"))
     p.set_defaults(func=cmd_selftest)
     p = sub.add_parser("simulate", help="send a harmless test visitor to YOUR OWN Sarab sensor")
-    p.add_argument("profile", choices=sorted(simulate.PROFILES))
+    p.add_argument("profile", choices=sorted(list(simulate.PROFILES) + ["ai-swarm"]))
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8080)
     p.add_argument("--modbus-port", type=int, default=0)
     p.add_argument("--redis-port", type=int, default=0)
     p.add_argument("--ssh-port", type=int, default=0)
+    p.add_argument("--source", help="source address to send from (default on this machine: a fresh 127.0.x.y each run)")
+    p.add_argument("--think", type=float, default=0.0, help="seconds the simulated AI waits between steps")
     p.set_defaults(func=cmd_simulate)
+    p = sub.add_parser("demo", help="narrated show of all four defences against a simulated AI attacker (local only, made for videos)")
+    p.add_argument("--lang", default="en", choices=("en", "ar", "both"))
+    p.add_argument("--pause", type=float, default=1.2, help="seconds between steps, so viewers can read (0 = no pauses)")
+    p.add_argument("--quiet", action="store_true", help="hide the individual requests")
+    p.set_defaults(func=cmd_demo)
+    p = sub.add_parser("blocklist", help="show the addresses Sarab has isolated")
+    p.add_argument("--plain", action="store_true", help="addresses only, one per line (for scripts and firewalls)")
+    p.add_argument("--clear", action="store_true", help="empty the block list file")
+    p.set_defaults(func=cmd_blocklist)
     p = sub.add_parser("report", help="plain-language summary of recent activity")
     p.add_argument("--hours", type=int, default=24)
     p.add_argument("--lang", choices=("en", "ar", "both"))
     p.set_defaults(func=cmd_report)
+    p = sub.add_parser("firewall", help="optional, needs root: copy the block list into nftables on this machine")
+    p.add_argument("--dry-run", action="store_true", help="print the nft rules instead of applying them")
+    p.add_argument("--remove", action="store_true", help="remove Sarab's nftables table")
+    p.set_defaults(func=cmd_firewall)
     sub.add_parser("tokens", help="show this install's fake credentials").set_defaults(func=cmd_tokens)
     sub.add_parser("check", help="validate the configuration file").set_defaults(func=cmd_check)
     sub.add_parser("version", help="print the version").set_defaults(func=lambda a: print(__version__) or 0)

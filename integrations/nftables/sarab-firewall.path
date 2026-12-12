@@ -1,0 +1,10 @@
+# Runs sarab-firewall.service each time Sarab rewrites its block list.
+[Unit]
+Description=CS365 Sarab: watch the block list
+
+[Path]
+PathChanged=/var/lib/sarab/blocklist.txt
+Unit=sarab-firewall.service
+
+[Install]
+WantedBy=multi-user.target

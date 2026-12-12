@@ -116,10 +116,11 @@ class Mirage:
     # ------------------------------------------------------------------ banners
     def http_server(self) -> str:
         if self.rotate_banners and self.enabled and self.server_header.lower() == "nginx":
-            return NGINX_VERSIONS[self._h("b", "http", self.epoch()) % len(NGINX_VERSIONS)]
+            return NGINX_VERSIONS[(self._h("b", "http") + self.epoch()) % len(NGINX_VERSIONS)]
         return self.server_header
 
     def ssh_banner(self) -> bytes:
         if self.rotate_banners and self.enabled:
-            return (SSH_VERSIONS[self._h("b", "ssh", self.epoch()) % len(SSH_VERSIONS)] + "\r\n").encode()
+            # stepping through the list means two hours in a row never show the same version
+            return (SSH_VERSIONS[(self._h("b", "ssh") + self.epoch()) % len(SSH_VERSIONS)] + "\r\n").encode()
         return (SSH_VERSIONS[0] + "\r\n").encode()

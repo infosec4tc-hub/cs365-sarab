@@ -4,9 +4,11 @@
 set -euo pipefail
 [ "$(id -u)" -eq 0 ] || { echo "Run with sudo." >&2; exit 1; }
 if command -v systemctl >/dev/null && [ -d /run/systemd/system ]; then
-  systemctl disable --now sarab 2>/dev/null || true
+  systemctl disable --now sarab sarab-firewall.path sarab-firewall.timer 2>/dev/null || true
 fi
-rm -f /etc/systemd/system/sarab.service /usr/local/bin/sarab /etc/logrotate.d/sarab
+command -v nft >/dev/null && nft delete table inet sarab 2>/dev/null || true
+rm -f /etc/systemd/system/sarab.service /etc/systemd/system/sarab-firewall.service /etc/systemd/system/sarab-firewall.path \
+      /etc/systemd/system/sarab-firewall.timer /usr/local/bin/sarab /etc/logrotate.d/sarab
 rm -rf /opt/sarab
 command -v systemctl >/dev/null && [ -d /run/systemd/system ] && systemctl daemon-reload || true
 if [ "${1:-}" = "--purge" ]; then

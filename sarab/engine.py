@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import collections
+import ipaddress
 import json
 import os
 import re
@@ -63,6 +64,7 @@ class Session:
         self.lure_channels: set[str] = set()
         self.cadence: str | None = None
         self.isolated_at = 0.0
+        self.isolated_after = 0
 
     def summary(self) -> dict:
         return {
@@ -94,6 +96,7 @@ class Engine:
         self.started = time.time()
         self._seq = 0
         self._last_prune = 0.0
+        self._load_blocklist()
 
     # ------------------------------------------------------------------ recording
     def record(self, ip: str, door: str, port: int, kind: str, signals=(), family: str | None = None, **detail):
@@ -170,6 +173,11 @@ class Engine:
             session.signals["isolated"] = ts
             fresh.append("isolated")
             self._isolate(session, ts)
+        elif session.isolated_at and session.ip in self.quarantine:
+            item = self.quarantine[session.ip]
+            if (item["level"], item["ai"]) != (session.level, session.ai):   # keep the block list line current
+                item["level"], item["ai"] = session.level, session.ai
+                self.write_blocklist()
 
         self._seq += 1
         event = {
@@ -222,7 +230,8 @@ class Engine:
             "response": {
                 "isolated": bool(session.isolated_at),
                 "until": self.quarantine.get(session.ip, {}).get("until_iso", ""),
-                "seconds_to_isolate": round(session.isolated_at - session.first, 1) if session.isolated_at else None,
+                "seconds_to_isolate": round(session.isolated_at - session.first, 2) if session.isolated_at else None,
+                "requests_before_isolation": session.isolated_after if session.isolated_at else None,
             },
             "agent_self_report": dict(session.declared), "handed_from": sorted(session.handed_from),
             "lure_channels": sorted(session.lure_channels), "cadence": session.cadence or "",
@@ -249,7 +258,8 @@ class Engine:
             lines.append(f"{t('lures')}: {', '.join(alert['lure_channels'])}")
         response = alert.get("response") or {}
         if response.get("isolated"):
-            lines.append(t("isolated_line").format(seconds=response.get("seconds_to_isolate"), until=response.get("until", "")))
+            lines.append(t("isolated_line").format(seconds=response.get("seconds_to_isolate"), until=response.get("until", ""),
+                                                   requests=response.get("requests_before_isolation")))
         lines.append(f"{t('what')}:")
         lines += [f"  - {i18n.pick(i18n.SIGNALS[name], lang)}" for name in alert["signals"] if name in i18n.SIGNALS]
         if alert["looking_for"]:
@@ -271,7 +281,7 @@ class Engine:
         return cfg.quarantine_on_ai and session.ai == "high" and RANK[session.level] >= RANK["high"]
 
     def _isolate(self, session: Session, ts: float) -> None:
-        session.isolated_at = ts
+        session.isolated_at, session.isolated_after = ts, session.count
         until = ts + self.cfg.quarantine_minutes * 60
         self.quarantine[session.ip] = {
             "until": until, "level": session.level, "ai": session.ai,
@@ -279,6 +289,28 @@ class Engine:
         }
         self.totals["isolated"] += 1
         self.write_blocklist()
+
+    def _load_blocklist(self) -> None:
+        """Isolation survives a restart: still-valid lines of the block list are taken back."""
+        try:
+            with open(self.cfg.blocklist_path, encoding="utf-8") as fh:
+                lines = fh.read().splitlines()
+        except OSError:
+            return
+        now = time.time()
+        for line in lines:
+            if line.startswith("#") or not line.strip():
+                continue
+            ip, _, rest = line.partition("#")
+            fields = dict(part.split("=", 1) for part in rest.split() if "=" in part)
+            try:
+                ipaddress.ip_address(ip.strip())
+                until = datetime.strptime(fields.get("until", ""), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp()
+            except ValueError:
+                continue
+            if until > now:
+                self.quarantine[ip.strip()] = {"until": until, "level": fields.get("level", "critical"),
+                                               "ai": fields.get("ai", "low"), "until_iso": fields["until"]}
 
     def is_isolated(self, ip: str) -> bool:
         item = self.quarantine.get(ip)
