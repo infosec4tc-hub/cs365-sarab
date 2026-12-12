@@ -23,6 +23,7 @@ library only; without an AI key everything works on rules as before.
   and applied at once. Protected by a per-run form token, Host and Origin checks; Host check on every route.
 - New signature group `ai_assistants`, signal `ua_ai_assistant`.
 - New commands `sarab ai-key` and `sarab ai-test`; `sarab check` shows the AI layer.
+- `install.sh` now restarts the service, so running it again on an upgrade loads the new code at once.
 - Diagram updated with the AI layer. New `docs/ai.md`.
 - 41 automated tests, up from 31, including the AI layer against a local fake provider.
 

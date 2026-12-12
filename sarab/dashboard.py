@@ -173,6 +173,7 @@ LABELS = {
     "key_help": ("Paste it here. It stays on this server, is never shown again and never written to a log. Leave empty to keep the saved key.",
                  "الصقه هنا. يبقى على هذا الخادم، ولا يُعرض مرة أخرى ولا يُكتب في أي سجل. اتركه فارغاً للإبقاء على المفتاح المحفوظ."),
     "key_saved": ("A key is saved.", "يوجد مفتاح محفوظ."), "key_none": ("No key saved yet.", "لا يوجد مفتاح محفوظ بعد."),
+    "tok_saved": ("A token is saved.", "يوجد رمز محفوظ."), "tok_none": ("No token saved yet.", "لا يوجد رمز محفوظ بعد."),
     "key_env": ("The key comes from the SARAB_AI_KEY environment variable, which wins over this field.",
                 "المفتاح يأتي من متغير البيئة SARAB_AI_KEY، وله الأولوية على هذا الحقل."),
     "key_remove": ("Remove the saved key", "احذف المفتاح المحفوظ"),
@@ -334,7 +335,7 @@ class Dashboard:
 
         env_key = bool(os.environ.get(KEY_ENV, "").strip())
         key_state = L("key_env") if env_key else (L("key_saved") if ai.key() else L("key_none"))
-        tg_state = L("key_saved") if cfg.telegram_bot_token else L("key_none")
+        tg_state = L("tok_saved") if cfg.telegram_bot_token else L("tok_none")
         trusted = ", ".join(str(n) for n in cfg.ignore_nets)
         msg = f'<div class="msg {message[0]}">{e(message[1])}</div>' if message else ""
         other = "en" if lang == "ar" else "ar"

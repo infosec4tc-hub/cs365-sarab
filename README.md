@@ -103,6 +103,8 @@ alert sends a ring across the screen. The **Settings** page configures the tool 
 again), model and AI features, Telegram, the firewall or SIEM address that receives every alert, isolation and the
 trusted addresses that must never be blocked.
 
+![Sarab threat radar: contacts by danger level, a likely AI agent marked, isolated addresses boxed](docs/assets/dashboard-radar.png)
+
 ## See it in one minute
 
 No installation needed, Python 3 only, everything stays on `127.0.0.1`:
@@ -366,8 +368,10 @@ Version 0.3. What has been checked:
 
 - 41 automated tests, including the AI layer against a local fake AI provider (bait with signed secrets, fake shell,
   analyst verdict, unsafe advice dropped, key never in logs or pages) and the Settings page protections.
-- Version 0.3 installed on an Ubuntu test server, the README steps followed, with the rules-only fallback, the short
-  Telegram alerts in English and Arabic, and the radar and Settings pages checked in a browser through an SSH tunnel.
+- Version 0.3 upgraded in place on an Ubuntu 24.04 test server with `sudo bash install.sh` (configuration kept): the
+  self-test passed, a simulated AI agent was caught at critical with a high AI score and isolated, and the short alert
+  reached Telegram in English and Arabic, all without an AI key (rules only). The installed copy served the radar and
+  Settings pages and refused a foreign Host header, and both pages were checked in a browser with test data.
 - Earlier: 31 automated tests on Python 3.9, 3.10, 3.11, 3.12 and 3.13, on Ubuntu 24.04. They start real doors and talk to
   them over the network, including a full demo run, isolation, the block list surviving a restart and the nftables
   rules.

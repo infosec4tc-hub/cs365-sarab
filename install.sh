@@ -89,7 +89,8 @@ if [ "$START" -eq 1 ] && command -v systemctl >/dev/null && [ -d /run/systemd/sy
   say "Installing and starting the service"
   install -m 0644 "$HERE/packaging/sarab.service" /etc/systemd/system/sarab.service
   systemctl daemon-reload
-  systemctl enable --now sarab
+  systemctl enable sarab
+  systemctl restart sarab   # restart, not just start, so an upgrade runs the new code
   sleep 2
   systemctl --no-pager --lines=12 status sarab || true
 else
