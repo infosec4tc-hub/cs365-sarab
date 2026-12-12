@@ -5,7 +5,7 @@
 # CS365 Sarab installer for Ubuntu Server 22.04 / 24.04.
 #   sudo bash install.sh            install and start
 #   sudo bash install.sh --tls      also open an HTTPS fake door on 8443 with a self-signed certificate
-#   sudo bash install.sh --firewall also block isolated attackers on this machine with nftables (optional)
+#   sudo bash install.sh --firewall also close the fake doors to isolated attackers with nftables (optional)
 #   sudo bash install.sh --no-start install files only (used in containers and CI)
 set -euo pipefail
 
@@ -98,7 +98,7 @@ else
 fi
 
 if [ "$FIREWALL" -eq 1 ]; then
-  say "Optional hard block: copying isolated addresses into nftables (table inet sarab)"
+  say "Optional hard block: closing the fake doors to isolated addresses with nftables (table inet sarab)"
   command -v nft >/dev/null || { apt-get install -y nftables >/dev/null 2>&1 || die "--firewall needs nftables. Run: sudo apt-get install -y nftables"; }
   for unit in sarab-firewall.service sarab-firewall.path sarab-firewall.timer; do
     install -m 0644 "$HERE/integrations/nftables/$unit" "/etc/systemd/system/$unit"

@@ -1,0 +1,99 @@
+<html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box}
+body{margin:0;width:2000px;height:1000px;background:#fff;font-family:Inter,sans-serif;color:#1b2330;position:relative}
+.a{position:absolute}
+.panel{position:absolute;border:3px solid #e2e5ea;border-radius:18px;background:#f8f9fb}
+.panel.red{border-color:#d0202e;background:#fff}
+.n{display:inline-block;width:38px;height:38px;border-radius:19px;background:#d0202e;color:#fff;font-weight:700;font-size:21px;text-align:center;line-height:38px;margin-right:12px;vertical-align:middle}
+.h{position:absolute;font-size:28px;font-weight:700}
+.sub{position:absolute;font-size:18px;color:#5b6472;line-height:1.3}
+.card{position:absolute;background:#fff;border:2px solid #e2e5ea;border-radius:10px;padding:12px 16px}
+.card b{font-size:21px;font-weight:600;display:block}
+.card span{font-size:16px;color:#5b6472;line-height:1.3;display:block;margin-top:3px}
+.chip{position:absolute;background:#fdecee;border:2px solid #f3c4c9;border-radius:9px;font-size:17px;font-weight:600;text-align:center;padding-top:9px;height:46px}
+.def{position:absolute;background:#fff;border:2px solid #d0202e;border-radius:10px;padding:12px 14px}
+.def .t{font-size:18px;font-weight:700;color:#d0202e}
+.def .d{font-size:15px;color:#333b48;line-height:1.32;margin-top:6px}
+.dark{position:absolute;background:#1d2533;border-radius:14px}
+.dbox{position:absolute;background:#2c3546;border-radius:9px;padding:12px 14px}
+.dbox b{color:#fff;font-size:18px;font-weight:600;display:block}
+.dbox span{color:#aab3c2;font-size:15px;line-height:1.3;display:block;margin-top:4px}
+.arrow{position:absolute;height:5px;background:#d0202e}
+.head{position:absolute;width:0;height:0;border-top:13px solid transparent;border-bottom:13px solid transparent;border-left:20px solid #d0202e}
+.alert{position:absolute;background:#fff;border:2px solid #e2e5ea;border-left:6px solid #d0202e;border-radius:9px;padding:10px 14px;font-size:16px;line-height:1.38}
+.r{color:#d0202e;font-weight:700}
+.pill{position:absolute;background:#eef0f3;border-radius:16px;font-size:16px;font-weight:600;padding:6px 14px}
+.iso{position:absolute;background:#fff;border:2px solid #1d2533;border-radius:10px;padding:12px 16px}
+.iso .t{font-size:19px;font-weight:700}
+.iso li{font-size:15.5px;color:#333b48;line-height:1.35;margin-top:3px}
+.iso ul{margin:6px 0 0 0;padding-left:20px}
+.foot{position:absolute;font-size:17px;line-height:1.45;border-radius:14px;padding:16px 24px}
+</style></head><body>
+
+<img class="a" src="../infosec4tc-logo.png" style="left:60px;top:38px;width:330px">
+<div class="a" style="right:60px;top:36px;text-align:right">
+ <div style="font-size:46px;font-weight:800">CS365 <span style="color:#d0202e">Sarab</span>: how it works</div>
+ <div style="font-size:23px;color:#5b6472;margin-top:4px">Deception and automatic isolation for AI-driven attackers &middot; v0.2</div>
+</div>
+<div class="a" style="left:0;top:146px;width:2000px;height:4px;background:#d0202e"></div>
+
+<!-- 1 visitors -->
+<div class="panel" style="left:60px;top:186px;width:350px;height:610px"></div>
+<div class="h" style="left:84px;top:208px"><span class="n">1</span>A visitor arrives</div>
+<div class="sub" style="left:86px;top:260px;width:300px">Nobody has a legitimate reason to be here</div>
+<div class="card" style="left:84px;top:326px;width:302px;height:90px"><b>A person</b><span>curious, or testing by hand</span></div>
+<div class="card" style="left:84px;top:428px;width:302px;height:90px"><b>A classic scanner</b><span>replays a fixed list</span></div>
+<div class="card" style="left:84px;top:532px;width:302px;height:112px"><b>An AI agent</b><span>reads, reasons, obeys text, reuses what it finds in seconds</span></div>
+<div class="card" style="left:84px;top:658px;width:302px;height:112px"><b>An AI swarm</b><span>many machines sharing stolen secrets and notes</span></div>
+
+<div class="arrow" style="left:420px;top:488px;width:52px"></div><div class="head" style="left:470px;top:478px"></div>
+
+<!-- 2 sensor -->
+<div class="panel red" style="left:500px;top:186px;width:940px;height:610px"></div>
+<div class="h" style="left:524px;top:208px"><span class="n">2</span>It touches a fake door on the Sarab sensor</div>
+<div class="sub" style="left:526px;top:260px">One small Ubuntu machine with no real data. All content is invented.</div>
+<div class="chip" style="left:524px;top:296px;width:212px">Login pages</div>
+<div class="chip" style="left:746px;top:296px;width:212px">Secret files, fake keys</div>
+<div class="chip" style="left:968px;top:296px;width:212px">Fake weak APIs</div>
+<div class="chip" style="left:1190px;top:296px;width:226px">Endless slow archive</div>
+<div class="chip" style="left:524px;top:352px;width:212px">Hidden link</div>
+<div class="chip" style="left:746px;top:352px;width:212px">robots.txt trap</div>
+<div class="chip" style="left:968px;top:352px;width:212px">SSH, Telnet, Redis</div>
+<div class="chip" style="left:1190px;top:352px;width:226px">Modbus / HMI (OT)</div>
+
+<div class="a" style="left:526px;top:416px;font-size:19px;font-weight:700">Four defences against AI agents</div>
+<div class="def" style="left:524px;top:448px;width:212px;height:156px"><div class="t">1 Moving target</div><div class="d">Folders, tickets and banners change every hour. Old notes give the attacker away.</div></div>
+<div class="def" style="left:746px;top:448px;width:212px;height:156px"><div class="t">2 Deception at scale</div><div class="d">Each visitor gets its own signed fake secrets. Reuse elsewhere exposes the swarm.</div></div>
+<div class="def" style="left:968px;top:448px;width:212px;height:156px"><div class="t">3 Traps for the AI</div><div class="d">Hidden notes in pages, files, banners and errors make it report its model and goal, or stop.</div></div>
+<div class="def" style="left:1190px;top:448px;width:226px;height:156px"><div class="t">4 Intent firewall</div><div class="d">Behaviour and timing scored live. Clear intent means isolation within seconds.</div></div>
+
+<div class="dark" style="left:524px;top:622px;width:892px;height:152px"></div>
+<div class="a" style="left:546px;top:638px;color:#fff;font-size:21px;font-weight:700"><span class="n">3</span>The engine judges the behaviour, per source address</div>
+<div class="dbox" style="left:546px;top:688px;width:276px;height:72px"><b>Signals</b><span>what, how fast, which secret</span></div>
+<div class="dbox" style="left:834px;top:688px;width:276px;height:72px"><b>Threat level</b><span>low, medium, high, critical</span></div>
+<div class="dbox" style="left:1122px;top:688px;width:276px;height:72px"><b>AI agent likelihood</b><span>low, medium, high</span></div>
+
+<div class="arrow" style="left:1450px;top:488px;width:52px"></div><div class="head" style="left:1500px;top:478px"></div>
+
+<!-- 4 contain and alert -->
+<div class="panel" style="left:1530px;top:186px;width:410px;height:610px"></div>
+<div class="h" style="left:1554px;top:208px"><span class="n">4</span>Isolate and alert</div>
+<div class="iso" style="left:1554px;top:262px;width:362px;height:160px"><div class="t">Isolated in seconds</div><ul>
+<li>sees only the slow fake archive</li><li>other fake doors go silent</li><li>address goes on the block list for nftables, Wazuh or your firewall</li></ul></div>
+<div class="alert" style="left:1554px;top:436px;width:362px;height:134px"><span class="r">CRITICAL</span> &middot; AI agent likelihood: high<br>It reported itself: model, goal.<br>Isolated 0.3 s after first contact.<br><span class="r">Check first:</span> OT controllers [you run this]</div>
+<div class="alert" style="left:1554px;top:584px;width:362px;height:98px;border-left:2px solid #e2e5ea;border-right:6px solid #d0202e;padding:0"></div>
+
+<div class="pill" style="left:1554px;top:718px">Console</div>
+<div class="pill" style="left:1654px;top:718px">Telegram</div>
+<div class="pill" style="left:1768px;top:718px">Webhook</div>
+<div class="pill" style="left:1554px;top:756px">Wazuh</div>
+<div class="pill" style="left:1640px;top:756px">Dashboard</div>
+<div class="pill" style="left:1762px;top:756px">Block list</div>
+
+<!-- bottom -->
+<div class="foot" style="left:60px;top:826px;width:925px;height:96px;background:#eef6ee;border:3px solid #9fcf9f"><b>Your real systems are never touched.</b> Sarab sits beside them, not in front of them. It never forwards traffic and never connects to the visitor's machine.</div>
+<div class="foot" style="left:1015px;top:826px;width:925px;height:96px;background:#f8f9fb;border:3px solid #e2e5ea"><b>Mislead, expose, isolate.</b> Sarab wastes an AI attacker's time, makes it reveal itself and isolates it on the fake doors. You still patch the real systems.</div>
+
+<div class="a" style="left:60px;top:956px;font-size:16px;color:#6b7380">CS365 Sarab by InfoSec4TC FZE &middot; free for noncommercial and internal protection use &middot; &copy; 2026 InfoSec4TC FZE</div>
+<div class="a" style="right:60px;top:956px;font-size:16px;color:#6b7380">github.com/infosec4tc-hub/cs365-sarab</div>
+</body></html>

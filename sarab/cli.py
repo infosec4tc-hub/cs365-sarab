@@ -304,12 +304,13 @@ def cmd_firewall(args) -> int:
         print("Warning: [trust] ignore_ips is empty. Add your own office and admin addresses there so you can never block yourself.")
     try:
         count, script = firewall.sync(cfg.blocklist_path, cfg, dry_run=args.dry_run)
-    except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
+    except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as exc:
         print(f"sarab: {exc}")
         return 1
     if args.dry_run:
         print(script, end="")
-    print(f"{count} isolated address(es) {'would be' if args.dry_run else 'are now'} blocked on this machine by nftables (table inet sarab).")
+    print(f"{count} isolated address(es) {'would be' if args.dry_run else 'are now'} blocked from the fake doors "
+          f"{', '.join(map(str, firewall.door_ports(cfg)))} by nftables (table inet sarab). Other ports are not touched.")
     return 0
 
 
@@ -346,7 +347,7 @@ def main(argv=None) -> int:
     p.add_argument("--hours", type=int, default=24)
     p.add_argument("--lang", choices=("en", "ar", "both"))
     p.set_defaults(func=cmd_report)
-    p = sub.add_parser("firewall", help="optional, needs root: copy the block list into nftables on this machine")
+    p = sub.add_parser("firewall", help="optional, needs root: close the fake doors to isolated addresses with nftables")
     p.add_argument("--dry-run", action="store_true", help="print the nft rules instead of applying them")
     p.add_argument("--remove", action="store_true", help="remove Sarab's nftables table")
     p.set_defaults(func=cmd_firewall)

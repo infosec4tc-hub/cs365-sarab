@@ -7,7 +7,8 @@ optional units in integrations/nftables, each time that file changes. It rebuild
 `inet sarab`, in a single atomic nft transaction, so it never touches any other firewall rule.
 
 It never blocks loopback, link-local, multicast or unspecified addresses, nor anything in [trust] ignore_ips.
-Each address leaves the set by itself when its isolation time ends.
+It only closes Sarab's own fake-door ports to those addresses, so it can never cut your real SSH session
+or anything else on this machine. Each address leaves the set by itself when its isolation time ends.
 """
 
 from __future__ import annotations
@@ -51,8 +52,16 @@ def read_blocklist(path: str, cfg=None, now: float | None = None) -> list[tuple[
     return out
 
 
-def ruleset(entries: list[tuple[str, int]]) -> str:
+def door_ports(cfg) -> list[int]:
+    ports = set(cfg.http_ports) | set(cfg.tls_ports) | {p for p in cfg.tcp_doors.values() if p}
+    return sorted(p for p in ports if 0 < p < 65536)
+
+
+def ruleset(entries: list[tuple[str, int]], ports: list[int]) -> str:
     """One nft transaction: create-or-keep the table, delete it, define it again with the current set."""
+    if not ports:
+        raise ValueError("no fake-door ports to protect")
+    plist = ", ".join(str(p) for p in ports)
     v4 = [f"{ip} timeout {left}s" for ip, left in entries if ":" not in ip]
     v6 = [f"{ip} timeout {left}s" for ip, left in entries if ":" in ip]
     lines = [
@@ -71,17 +80,17 @@ def ruleset(entries: list[tuple[str, int]]) -> str:
         "  }",
         "  chain input {",
         "    type filter hook input priority filter - 5; policy accept;",
-        "    ip saddr @isolated4 counter drop",
-        "    ip6 saddr @isolated6 counter drop",
+        f"    ip saddr @isolated4 tcp dport {{ {plist} }} counter drop",
+        f"    ip6 saddr @isolated6 tcp dport {{ {plist} }} counter drop",
         "  }",
         "}",
     ]
     return "\n".join(lines) + "\n"
 
 
-def sync(path: str, cfg=None, dry_run: bool = False) -> tuple[int, str]:
+def sync(path: str, cfg, dry_run: bool = False) -> tuple[int, str]:
     entries = read_blocklist(path, cfg)
-    script = ruleset(entries)
+    script = ruleset(entries, door_ports(cfg))
     if dry_run:
         return len(entries), script
     nft = shutil.which("nft")

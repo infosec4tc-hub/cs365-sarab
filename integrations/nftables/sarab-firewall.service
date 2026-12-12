@@ -1,4 +1,5 @@
-# CS365 Sarab - optional hard block. Copies /var/lib/sarab/blocklist.txt into the nftables table "inet sarab".
+# CS365 Sarab - optional hard block. Closes the fake-door ports to the addresses in /var/lib/sarab/blocklist.txt
+# (nftables table "inet sarab"). Your real SSH and other services are never touched.
 # Installed and started by: sudo bash install.sh --firewall
 [Unit]
 Description=CS365 Sarab: copy isolated addresses into nftables

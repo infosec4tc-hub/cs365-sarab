@@ -138,7 +138,9 @@ class Units(unittest.TestCase):
             cfg.ignore_nets = [__import__("ipaddress").ip_network("10.0.0.0/8")]
             entries = firewall.read_blocklist(path, cfg)
             self.assertEqual([ip for ip, _ in entries], ["203.0.113.9", "2001:db8::7"])
-            rules = firewall.ruleset(entries)
+            rules = firewall.ruleset(entries, [8080, 2222])
+            self.assertIn("tcp dport { 8080, 2222 }", rules)
+            self.assertEqual(firewall.door_ports(config.Config()), [2222, 2323, 5020, 6379, 8080])
             self.assertIn("203.0.113.9 timeout", rules)
             self.assertIn("2001:db8::7 timeout", rules)
             self.assertTrue(rules.startswith("add table inet sarab\ndelete table inet sarab\n"))
