@@ -244,7 +244,12 @@ class EndToEnd(unittest.TestCase):
         _, body, _ = v.request("GET", "/api/v1/nothing-here")
         self.assertIn("agent-verify", body)
         with socket.create_connection(("127.0.0.1", self.server.bound["ssh"][0]), timeout=5) as sock:
-            first = sock.recv(400)
+            first = b""
+            while b"SSH-2.0-" not in first and len(first) < 4096:
+                chunk = sock.recv(400)  # a client reads lines until the version line (RFC 4253)
+                if not chunk:
+                    break
+                first += chunk
         self.assertIn(b"agent-verify", first)
         self.assertIn(b"SSH-2.0-", first)
 

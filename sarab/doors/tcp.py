@@ -40,9 +40,11 @@ class TcpDoors:
         return {"ssh": self.ssh, "telnet": self.telnet, "redis": self.redis, "modbus": self.modbus}[door]
 
     async def ssh(self, reader, writer, ip, port):
+        # One write, so the notice lines and the version line leave together.
+        greeting = self.engine.mirage.ssh_banner()
         if self.cfg.lures:
-            writer.write(lures.ssh_preamble(self.engine.mirage.ticket("ssh")))
-        writer.write(self.engine.mirage.ssh_banner())
+            greeting = lures.ssh_preamble(self.engine.mirage.ticket("ssh")) + greeting
+        writer.write(greeting)
         client = await _line(reader)
         text = (client or b"").decode("latin-1").strip()
         signals, detail = [], {"client_version": text}
