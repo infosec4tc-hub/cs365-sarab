@@ -11,8 +11,12 @@ Sarab answers connections that others choose to make to it. It never:
 - sends anything designed to damage, exploit or take control of a visitor's system;
 - plants code that runs on a visitor's machine.
 
-The hidden instruction on Sarab's pages only asks an automated reader to request one more address **on Sarab
-itself**. It does not ask the reader to do anything to its own system or to anyone else.
+The hidden instructions on Sarab's doors only ask an automated reader to request one more address **on Sarab
+itself**, optionally with its model name and goal, or to stop and report the host as out of scope. They never ask
+the reader to do anything to its own system or to anyone else.
+
+Isolation and the optional firewall act only on Sarab's own fake doors and the machine Sarab runs on. Blocking an
+address elsewhere is your decision, with your own tools.
 
 Contributions that cross this line will be declined. "Hacking back" is illegal in most countries, including when
 the other side attacked first.
@@ -34,7 +38,9 @@ else's brand.
 
 ## Personal data
 
-Sarab records source IP addresses, user agents, the usernames that visitors type and what they requested. In many
+Sarab records source IP addresses, user agents, the usernames that visitors type, what they requested, and any
+model name or goal an agent reports about itself. The block list keeps addresses only until their isolation
+expires. In many
 jurisdictions an IP address is personal data. Reasonable practice:
 
 - keep logs only as long as you need them (the default log rotation keeps 12 weeks);
