@@ -31,21 +31,27 @@ reason to touch them. Whoever does is looking for a way in. Sarab then:
 3. **Isolates** the attacker within seconds and puts its address on a block list.
 4. **Tells you, in plain English and Arabic,** what happened and what to check first on your real systems.
 
+```bash
+git clone https://github.com/infosec4tc-hub/cs365-sarab.git && cd cs365-sarab
+python3 -m sarab demo        # watch all four defences fire against a simulated AI agent, nothing to install
+```
+
 ![How CS365 Sarab works](docs/assets/how-it-works.png)
 
 ## Why now
 
-Attacks are no longer typed by a person. In December 2026 the FBI and CISA warned that autonomous AI attack
-frameworks (named examples include ARTEX, Cairn, PentAGI, HexStrike and Cyber Strike AI) are being used against
-government, law enforcement and critical infrastructure. They scan, read what they find, pick an attack, read the
-error and try again, at machine speed
+Attackers no longer type every step. A person sets the goal, and an AI agent does the work. In December 2026 the
+FBI and CISA warned that agentic attack frameworks (CISA names ARTEX, Cairn, PentAGI, HexStrike and Cyber Strike AI)
+are being used against government, law enforcement and critical infrastructure. They break the goal into steps,
+run tools, read the results and choose the next action, across many targets in parallel
 ([The Hacker News, 5 Dec 2026](https://thehackernews.com/2026/12/fbi-warns-hackers-are-using-autonomous.html)).
 A year earlier Anthropic described an espionage campaign in which AI did 80 to 90 percent of the work, at thousands
 of requests, often several per second, and sometimes "found" credentials that did not exist
 ([Anthropic, 13 Nov 2025](https://anthropic.com/news/disrupting-AI-espionage)).
 
-The advice in those warnings is concrete: watch for bursts of automated activity, use short-lived credentials, and
-**decide in advance who may isolate a system, then automate that containment**. Small and medium companies have no
+The advice in those warnings is concrete: watch for sudden bursts of automated activity, replace long-lived
+credentials with short-lived ones, and **decide in advance who may isolate systems, then automate that
+containment**. Small and medium companies have no
 security operations centre to do that by hand. Sarab does it on its own fake doors, and hands you the block list.
 
 These agents have three weak spots, and Sarab is built around them:
@@ -136,6 +142,8 @@ The weights are open and easy to change: [docs/detection.md](docs/detection.md).
 attacker can avoid some of them, and Sarab says "likely", never "certain".
 
 ## What an alert looks like
+
+An example, shortened. The timings and the list depend on what the attacker did.
 
 ```text
 Sarab alert [CRITICAL] - sarab-01
@@ -278,7 +286,9 @@ What has **not** been checked yet, and where help is welcome:
 
 - A long run on the open internet.
 - Runs against real AI attack frameworks in an authorised lab. [docs/testing.md](docs/testing.md) explains how.
-- Ubuntu 22.04 and the Docker image, by hand. The automated tests run on both Ubuntu versions in GitHub Actions.
+- Ubuntu 22.04 and the Docker image, by hand. GitHub Actions is set up to run the tests on Ubuntu 22.04 and 24.04.
+- The new Wazuh rules (100905 to 100907) and the active-response guide on a live Wazuh manager.
+- The new dashboard tiles in a browser. Their data was checked, their look was not.
 
 ## Roadmap
 
