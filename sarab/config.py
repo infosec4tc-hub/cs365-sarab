@@ -24,6 +24,12 @@ DEFAULTS = {
     "dashboard": {"enabled": "yes", "bind": "127.0.0.1", "port": "8844"},
     "limits": {"max_connections": "300", "max_per_ip": "20", "session_minutes": "30"},
     "trust": {"ignore_ips": ""},
+    "moving_target": {"enabled": "yes", "rotate_minutes": "60", "rotate_banners": "yes"},
+    "deception": {"per_visitor_tokens": "yes", "lures": "yes", "decoy_vulnerabilities": "yes"},
+    "response": {
+        "quarantine": "yes", "quarantine_level": "critical", "quarantine_on_ai": "yes",
+        "quarantine_minutes": "60", "blocklist_file": "",
+    },
 }
 
 LEVELS = ("low", "medium", "high", "critical")
@@ -76,7 +82,22 @@ class Config:
     max_per_ip: int = 20
     session_minutes: int = 30
     ignore_nets: list = field(default_factory=list)
+    moving_target: bool = True
+    rotate_minutes: int = 60
+    rotate_banners: bool = True
+    per_visitor_tokens: bool = True
+    lures: bool = True
+    decoy_vulnerabilities: bool = True
+    quarantine: bool = True
+    quarantine_level: str = "critical"
+    quarantine_on_ai: bool = True
+    quarantine_minutes: int = 60
+    blocklist_file: str = ""
     source: str = "(built-in defaults)"
+
+    @property
+    def blocklist_path(self) -> str:
+        return self.blocklist_file or os.path.join(self.data_dir, "blocklist.txt")
 
     def ignored(self, ip: str) -> bool:
         try:
@@ -117,6 +138,16 @@ def load(path: str | None = None) -> Config:
     for item in parser["trust"]["ignore_ips"].replace(";", ",").split(","):
         if item.strip():
             nets.append(ipaddress.ip_network(item.strip(), strict=False))
+    mt, dec, resp = parser["moving_target"], parser["deception"], parser["response"]
+    quarantine_level = resp["quarantine_level"].strip().lower()
+    if quarantine_level not in LEVELS:
+        raise ValueError("[response] quarantine_level must be one of: " + ", ".join(LEVELS))
+    rotate_minutes = int(mt["rotate_minutes"])
+    if not 1 <= rotate_minutes <= 10080:
+        raise ValueError("[moving_target] rotate_minutes must be between 1 and 10080")
+    quarantine_minutes = int(resp["quarantine_minutes"])
+    if not 1 <= quarantine_minutes <= 10080:
+        raise ValueError("[response] quarantine_minutes must be between 1 and 10080")
     tls_ports = _ports(h["tls_ports"])
     if tls_ports and not (h["tls_cert"].strip() and h["tls_key"].strip()):
         raise ValueError("[http] tls_ports needs tls_cert and tls_key")
@@ -132,5 +163,11 @@ def load(path: str | None = None) -> Config:
         telegram_bot_token=a["telegram_bot_token"].strip(), telegram_chat_id=a["telegram_chat_id"].strip(),
         dashboard_enabled=_bool(d["enabled"]), dashboard_bind=d["bind"].strip(), dashboard_port=int(d["port"]),
         max_connections=int(lim["max_connections"]), max_per_ip=int(lim["max_per_ip"]),
-        session_minutes=int(lim["session_minutes"]), ignore_nets=nets, source=source,
+        session_minutes=int(lim["session_minutes"]), ignore_nets=nets,
+        moving_target=_bool(mt["enabled"]), rotate_minutes=rotate_minutes, rotate_banners=_bool(mt["rotate_banners"]),
+        per_visitor_tokens=_bool(dec["per_visitor_tokens"]), lures=_bool(dec["lures"]),
+        decoy_vulnerabilities=_bool(dec["decoy_vulnerabilities"]), quarantine=_bool(resp["quarantine"]),
+        quarantine_level=quarantine_level, quarantine_on_ai=_bool(resp["quarantine_on_ai"]),
+        quarantine_minutes=quarantine_minutes,
+        blocklist_file=resp["blocklist_file"].strip(), source=source,
     )

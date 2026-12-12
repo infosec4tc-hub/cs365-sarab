@@ -21,12 +21,15 @@ THREAT = {
     "secret_read": 25, "login_attempt": 15, "brute_force": 15, "attack_payload": 25,
     "bait_followed": 20, "robots_trap": 15, "prompt_canary": 25, "honeytoken_used": 40,
     "fast": 10, "broad": 10, "adaptive": 15, "maze": 10, "ot_read": 15, "ot_write": 45,
+    # v0.2: moving target, deception at scale, lures everywhere, intent
+    "token_handoff": 30, "stale_recon": 15, "agent_cadence": 5, "fake_exploit": 20, "self_report": 10,
 }
 # AI weights: how strongly does the signal suggest an LLM-driven agent rather than a person or a
 # classic scanner.
 AI = {
     "ua_ai_tool": 60, "prompt_canary": 60, "fast_chain": 35, "adaptive": 20, "deep_maze": 15,
     "fast_and_broad": 15, "ua_library": 10, "bait_followed": 10,
+    "self_report": 40, "token_handoff": 25, "stale_recon": 25, "agent_cadence": 15, "fake_exploit": 10,
 }
 ALWAYS_CRITICAL = ("honeytoken_used", "ot_write")
 LEVELS = ("low", "medium", "high", "critical")
@@ -61,6 +64,36 @@ class Signatures:
                 if pattern.search(ua):
                     return signal, name
         return None, None
+
+
+def cadence(times) -> str | None:
+    """How an LLM agent paces itself: think, act, think, act.
+
+    Two shapes are reported. *steady*: ten or more actions with near-identical gaps of 0.3 to 30 seconds
+    (model latency is regular, people are not). *bursts*: three or more bursts of parallel requests,
+    each burst separated by a pause of 0.8 to 30 seconds while the model reads the results.
+    A heuristic: it adds weight, it never decides alone.
+    """
+    times = list(times)[-24:]
+    if len(times) < 8:
+        return None
+    gaps = [b - a for a, b in zip(times, times[1:])]
+    recent = gaps[-9:]
+    if len(recent) >= 9:
+        mean = sum(recent) / len(recent)
+        if 0.3 <= mean <= 30:
+            spread = (sum((g - mean) ** 2 for g in recent) / len(recent)) ** 0.5
+            if spread / mean < 0.35:
+                return "steady"
+    bursts, size = 0, 1
+    for gap in gaps:
+        if gap < 0.25:
+            size += 1
+        else:
+            if size >= 2 and 0.8 <= gap <= 30:
+                bursts += 1
+            size = 1
+    return "bursts" if bursts >= 3 else None
 
 
 def payload_classes(text: str) -> list[str]:

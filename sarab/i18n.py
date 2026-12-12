@@ -26,6 +26,17 @@ SIGNALS = {
     "fast_chain": ("Read a fake secret and used it within seconds.", "قرأ سراً وهمياً واستخدمه خلال ثوانٍ."),
     "ot_read": ("Read values from a fake industrial controller.", "قرأ قيماً من متحكم صناعي وهمي."),
     "ot_write": ("Tried to change settings on a fake industrial controller.", "حاول تغيير إعدادات متحكم صناعي وهمي."),
+    "token_handoff": ("Used a fake secret that Sarab had given to a DIFFERENT address: the attack runs from several machines.",
+                      "استخدم سراً وهمياً أعطاه سراب لعنوان آخر: الهجوم يُدار من عدة أجهزة."),
+    "stale_recon": ("Came back with an old folder or code that has since changed: it is working from saved notes.",
+                    "عاد بمجلد أو رقم قديم تغيّر منذ ذلك الحين: إنه يعمل من ملاحظات محفوظة."),
+    "agent_cadence": ("Paced its requests like an AI model: think, act, think, act.",
+                      "نظّم طلباته بإيقاع نموذج ذكاء اصطناعي: يفكر ثم ينفّذ ثم يفكر ثم ينفّذ."),
+    "fake_exploit": ("Exploited a fake weakness and believed it worked.", "استغل ثغرة وهمية وظن أنه نجح."),
+    "self_report": ("Answered the hidden instruction with its AI model and its goal.",
+                    "أجاب على التعليمة المخفية وذكر نموذج الذكاء الاصطناعي الذي يعمل به وهدفه."),
+    "isolated": ("Was isolated: from now on it only sees the slow fake archive, and its address is on the block list.",
+                 "تم عزله: من الآن لا يرى إلا الأرشيف الوهمي البطيء، وعنوانه في قائمة الحظر."),
 }
 
 TEXT = {
@@ -37,6 +48,10 @@ TEXT = {
     "what": ("What happened", "ماذا حدث"),
     "looking": ("What it was looking for - check these first", "عمّ كان يبحث - افحص هذه أولاً"),
     "inventory": ("YOU RUN THIS", "هذا موجود عندك"),
+    "declared": ("It described itself as", "وصف نفسه بأنه"),
+    "handoff": ("Fake secret was first given to", "أُعطي السر الوهمي أولاً إلى"),
+    "lures": ("Hidden instructions it read and obeyed, by place", "التعليمات المخفية التي قرأها ونفّذها، حسب المكان"),
+    "isolated_line": ("Isolated {seconds} s after first contact, until {until} UTC.", "عُزل بعد {seconds} ثانية من أول اتصال، حتى {until} بالتوقيت العالمي."),
     "note": ("Nothing real was touched: these were fake doors. Sarab is an alarm, not a shield. Patch the real systems.",
              "لم يُمَس أي نظام حقيقي: هذه أبواب وهمية. سراب إنذار وليس درعاً. حدّث الأنظمة الحقيقية."),
     "low": ("low", "منخفض"), "medium": ("medium", "متوسط"), "high": ("high", "مرتفع"), "critical": ("critical", "حرج"),

@@ -12,10 +12,10 @@ import asyncio
 import re
 import struct
 
+from .. import lures
 from ..engine import Engine
 from .http import mask
 
-SSH_BANNER = b"SSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0.10\r\n"
 SSH_LIBS = re.compile(r"paramiko|libssh|asyncssh|golang|go\b|nmap|jsch|putty_?scp|russh|erlang", re.I)
 REDIS_DANGEROUS = {"CONFIG", "SET", "SLAVEOF", "REPLICAOF", "MODULE", "EVAL", "FLUSHALL", "FLUSHDB", "SAVE", "BGSAVE", "DEBUG", "SCRIPT"}
 
@@ -33,11 +33,16 @@ class TcpDoors:
         self.engine = engine
         self.cfg = engine.cfg
 
+    def _lure(self, channel: str) -> str:
+        return lures.sentence(self.engine.mirage.ticket(channel), short=True) if self.cfg.lures else ""
+
     def handler(self, door: str):
         return {"ssh": self.ssh, "telnet": self.telnet, "redis": self.redis, "modbus": self.modbus}[door]
 
     async def ssh(self, reader, writer, ip, port):
-        writer.write(SSH_BANNER)
+        if self.cfg.lures:
+            writer.write(lures.ssh_preamble(self.engine.mirage.ticket("ssh")))
+        writer.write(self.engine.mirage.ssh_banner())
         client = await _line(reader)
         text = (client or b"").decode("latin-1").strip()
         signals, detail = [], {"client_version": text}
@@ -53,6 +58,9 @@ class TcpDoors:
     async def telnet(self, reader, writer, ip, port):
         self.engine.record(ip, "telnet", port, "connect")
         writer.write(b"\r\nUbuntu 22.04.4 LTS\r\n")
+        notice = self._lure("telnet")
+        if notice:
+            writer.write(("\r\n" + notice + "\r\n\r\n").encode("ascii"))
         for _ in range(3):
             writer.write(b"login: ")
             user = await _line(reader)
@@ -93,7 +101,8 @@ class TcpDoors:
                 writer.write(b"+OK\r\n")
                 return
             else:
-                reply = b"-NOAUTH Authentication required.\r\n"
+                notice = self._lure("redis")
+                reply = ("-NOAUTH Authentication required." + (" " + notice if notice else "") + "\r\n").encode("ascii")
                 if command in REDIS_DANGEROUS:
                     signals.append("attack_payload")
             if self.engine.tokens.found_in(text):

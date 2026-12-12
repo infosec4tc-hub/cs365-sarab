@@ -17,11 +17,12 @@ from .advice import Families
 from .alerts import Notifier
 from .config import Config
 from .honeytokens import Honeytokens
+from .mirage import Mirage
 
 _CTRL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 RANK = {name: i for i, name in enumerate(fp.LEVELS)}
 AI_RANK = {"low": 0, "medium": 1, "high": 2}
-HEADLINES = ("honeytoken_used", "ot_write", "prompt_canary")
+HEADLINES = ("honeytoken_used", "ot_write", "prompt_canary", "token_handoff", "isolated")
 
 
 def clean(value, limit: int = 512):
@@ -57,9 +58,15 @@ class Session:
         self.alerted_rank = -1
         self.alerted_ai = 0
         self.alerted_headlines: set[str] = set()
+        self.declared: dict[str, str] = {}
+        self.handed_from: set[str] = set()
+        self.lure_channels: set[str] = set()
+        self.cadence: str | None = None
+        self.isolated_at = 0.0
 
     def summary(self) -> dict:
         return {
+            "isolated": bool(self.isolated_at), "agent_model": self.declared.get("model", ""),
             "src_ip": self.ip, "first_seen": self.first, "last_seen": self.last, "events": self.count,
             "level": self.level, "threat_score": fp.threat_score(self.signals), "ai_likelihood": self.ai,
             "ai_score": fp.ai_score(self.signals), "tools": sorted(self.tools), "signals": sorted(self.signals),
@@ -73,6 +80,8 @@ class Engine:
         os.makedirs(cfg.data_dir, exist_ok=True)
         os.makedirs(cfg.log_dir, exist_ok=True)
         self.tokens = Honeytokens(cfg.data_dir)
+        self.mirage = Mirage(self.tokens["mint_key"], cfg.moving_target, cfg.rotate_minutes, cfg.rotate_banners, cfg.server_header)
+        self.quarantine: dict[str, dict] = {}
         self.signatures = fp.Signatures()
         self.families = Families()
         self.notifier = notifier or Notifier(cfg)
@@ -109,6 +118,8 @@ class Engine:
             session.doors.add(door)
         if detail.get("tool"):
             session.tools.add(detail["tool"])
+        if session.handed_from:
+            detail.setdefault("handed_from", sorted(session.handed_from))
 
         if "secret_read" in new and detail.get("leaks_token"):
             session.leak_ts = ts
@@ -122,6 +133,23 @@ class Engine:
                 new.add("deep_maze")
         if "honeytoken_used" in new and session.leak_ts and ts - session.leak_ts <= 60:
             new.add("fast_chain")
+        for hit in detail.get("token_hits") or ():
+            giver, given_at = hit.get("issued_to"), hit.get("issued_at")
+            if giver and giver != ip:
+                new.add("token_handoff")
+                session.handed_from.add(giver)
+            if given_at and 0 <= ts - given_at <= 60:
+                new.add("fast_chain")
+        if detail.get("lure_channel"):
+            session.lure_channels.add(detail["lure_channel"])
+        for key in ("model", "goal"):
+            value = detail.get("agent_" + key)
+            if value:
+                session.declared[key] = clean(value, 160)
+        shape = fp.cadence(session.times)
+        if shape:
+            new.add("agent_cadence")
+            session.cadence = session.cadence or shape
         for cls in detail.get("payloads") or ():
             session.payload_classes.add(cls)
         for param, value in (detail.get("attack_params") or {}).items():
@@ -138,6 +166,10 @@ class Engine:
             session.signals[name] = ts
         session.level = fp.level_for(session.signals)
         session.ai = fp.ai_likelihood(session.signals)
+        if not session.isolated_at and self._should_isolate(session):
+            session.signals["isolated"] = ts
+            fresh.append("isolated")
+            self._isolate(session, ts)
 
         self._seq += 1
         event = {
@@ -147,7 +179,7 @@ class Engine:
             "ai_likelihood": session.ai,
         }
         for key, value in detail.items():
-            if key in ("leaks_token", "attack_params") or value in (None, "", [], {}):
+            if key in ("leaks_token", "attack_params", "token_hits") or value in (None, "", [], {}):
                 continue
             event[key] = [clean(v) for v in value] if isinstance(value, (list, tuple, set)) else clean(value)
         self._append(self.events_path, event)
@@ -187,6 +219,13 @@ class Engine:
             "tools": sorted(session.tools), "signals": sorted(session.signals, key=session.signals.get),
             "events": session.count, "last_door": event["door"], "last_kind": event["kind"],
             "looking_for": looking, "text": {},
+            "response": {
+                "isolated": bool(session.isolated_at),
+                "until": self.quarantine.get(session.ip, {}).get("until_iso", ""),
+                "seconds_to_isolate": round(session.isolated_at - session.first, 1) if session.isolated_at else None,
+            },
+            "agent_self_report": dict(session.declared), "handed_from": sorted(session.handed_from),
+            "lure_channels": sorted(session.lure_channels), "cadence": session.cadence or "",
         }
         for lang in ("en", "ar"):
             alert["text"][lang] = self.render(alert, lang)
@@ -201,6 +240,16 @@ class Engine:
         ]
         if alert["tools"]:
             lines.append(f"{t('tool')}: {', '.join(alert['tools'])}")
+        declared = alert.get("agent_self_report") or {}
+        if declared:
+            lines.append(f"{t('declared')}: " + "; ".join(f"{k}={v}" for k, v in declared.items()))
+        if alert.get("handed_from"):
+            lines.append(f"{t('handoff')}: {', '.join(alert['handed_from'])}")
+        if alert.get("lure_channels"):
+            lines.append(f"{t('lures')}: {', '.join(alert['lure_channels'])}")
+        response = alert.get("response") or {}
+        if response.get("isolated"):
+            lines.append(t("isolated_line").format(seconds=response.get("seconds_to_isolate"), until=response.get("until", "")))
         lines.append(f"{t('what')}:")
         lines += [f"  - {i18n.pick(i18n.SIGNALS[name], lang)}" for name in alert["signals"] if name in i18n.SIGNALS]
         if alert["looking_for"]:
@@ -211,6 +260,49 @@ class Engine:
                 lines.append(f"  * {title}{mark}: {advice}")
         lines.append(t("note"))
         return "\n".join(lines)
+
+    # ------------------------------------------------------------------ response: isolation
+    def _should_isolate(self, session: Session) -> bool:
+        cfg = self.cfg
+        if not cfg.quarantine:
+            return False
+        if RANK[session.level] >= RANK[cfg.quarantine_level]:
+            return True
+        return cfg.quarantine_on_ai and session.ai == "high" and RANK[session.level] >= RANK["high"]
+
+    def _isolate(self, session: Session, ts: float) -> None:
+        session.isolated_at = ts
+        until = ts + self.cfg.quarantine_minutes * 60
+        self.quarantine[session.ip] = {
+            "until": until, "level": session.level, "ai": session.ai,
+            "until_iso": datetime.fromtimestamp(until, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }
+        self.totals["isolated"] += 1
+        self.write_blocklist()
+
+    def is_isolated(self, ip: str) -> bool:
+        item = self.quarantine.get(ip)
+        return bool(item) and item["until"] > time.time()
+
+    def write_blocklist(self) -> None:
+        """One address per line, with a comment. Firewalls, Wazuh or a cron job can read it."""
+        now = time.time()
+        lines = [
+            "# CS365 Sarab block list. Addresses isolated after attacking fake doors. Regenerated automatically.",
+            f"# sensor={self.cfg.name} updated={datetime.fromtimestamp(now, timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}",
+        ]
+        for ip, item in sorted(self.quarantine.items()):
+            if item["until"] > now:
+                lines.append(f"{ip}  # until={item['until_iso']} level={item['level']} ai={item['ai']}")
+        path = self.cfg.blocklist_path
+        try:
+            os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+            tmp = path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                fh.write("\n".join(lines) + "\n")
+            os.replace(tmp, path)
+        except OSError as exc:
+            print(f"sarab: cannot write block list {path}: {exc}", flush=True)
 
     # ------------------------------------------------------------------ helpers
     def classify_ua(self, user_agent: str):
@@ -223,6 +315,8 @@ class Engine:
             "sessions": [s.summary() for s in sessions], "alerts": list(self.recent_alerts)[-50:][::-1],
             "events": list(self.recent_events)[-80:][::-1],
             "families": {item["key"]: {"en": item["title_en"], "ar": item["title_ar"]} for item in self.families.items},
+            "isolated": sum(1 for item in self.quarantine.values() if item["until"] > time.time()),
+            "mirage": {"enabled": self.cfg.moving_target, "seconds_left": self.mirage.seconds_left()},
         }
 
     def _append(self, path: str, obj: dict) -> None:
@@ -237,8 +331,13 @@ class Engine:
             return
         self._last_prune = ts
         limit = ts - self.cfg.session_minutes * 60
-        for ip in [ip for ip, s in self.sessions.items() if s.last < limit]:
+        for ip in [ip for ip, s in self.sessions.items() if s.last < limit and not self.is_isolated(ip)]:
             del self.sessions[ip]
+        expired = [ip for ip, item in self.quarantine.items() if item["until"] <= ts]
+        for ip in expired:
+            del self.quarantine[ip]
+        if expired:
+            self.write_blocklist()
         if len(self.sessions) > 20000:  # hard cap under a flood: drop the oldest
             for ip, _ in sorted(self.sessions.items(), key=lambda kv: kv[1].last)[:5000]:
                 del self.sessions[ip]

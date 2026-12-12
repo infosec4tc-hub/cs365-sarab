@@ -32,7 +32,7 @@ class Server:
         self._open = 0
         self._per_ip: collections.Counter = collections.Counter()
 
-    def _guard(self, handler, limited: bool = True):
+    def _guard(self, handler, limited: bool = True, name: str = ""):
         async def run(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
             peer = writer.get_extra_info("peername") or ("0.0.0.0", 0)
             sock = writer.get_extra_info("sockname") or ("0.0.0.0", 0)
@@ -41,7 +41,11 @@ class Server:
             self._open += 1
             self._per_ip[ip] += 1
             try:
-                if not over:
+                if not over and limited and name not in ("http", "https") and self.engine.is_isolated(ip):
+                    # Isolated visitors get silence on every other door: the connection opens and nothing answers.
+                    self.engine.record(ip, name, sock[1], "connect", isolated=True)
+                    await asyncio.sleep(min(20.0, self.cfg.tarpit_delay * 4) if self.cfg.tarpit else 0.2)
+                elif not over:
                     await asyncio.wait_for(handler(reader, writer, ip, sock[1]), CONNECTION_SECONDS)
             except (asyncio.TimeoutError, ConnectionError, OSError):
                 pass
@@ -61,7 +65,7 @@ class Server:
 
     async def _listen(self, name: str, handler, host: str, port: int, tls=None, limited: bool = True) -> None:
         try:
-            server = await asyncio.start_server(self._guard(handler, limited), host, port, ssl=tls, limit=16 * 1024, reuse_address=True)
+            server = await asyncio.start_server(self._guard(handler, limited, name), host, port, ssl=tls, limit=16 * 1024, reuse_address=True)
         except OSError as exc:
             self.failed.append(f"{name} on {host}:{port} ({exc.strerror or exc})")
             return
