@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Documentation: "Where to deploy" section in the README with a placement diagram
+  (`docs/assets/where-to-deploy.png`): DMZ sensor facing the internet, sensors inside important segments, and how
+  to block an attacker across the whole network with the block list or Wazuh.
+
 ## 0.2.0 - 2026-12-12
 
 Built against the autonomous AI attack frameworks described in the December 2026 FBI and CISA warning. Four

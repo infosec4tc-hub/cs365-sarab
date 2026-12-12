@@ -1,0 +1,97 @@
+<html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box}
+body{margin:0;width:2000px;height:1000px;background:#fff;font-family:Inter,sans-serif;color:#1b2330;position:relative}
+.a{position:absolute}
+.panel{position:absolute;border:3px solid #e2e5ea;border-radius:18px;background:#f8f9fb}
+.zone{position:absolute;border:3px dashed #c3c8d0;border-radius:16px;background:#fff}
+.n{display:inline-block;width:38px;height:38px;border-radius:19px;background:#d0202e;color:#fff;font-weight:700;font-size:21px;text-align:center;line-height:38px;margin-right:12px;vertical-align:middle}
+.h{position:absolute;font-size:28px;font-weight:700}
+.h2{position:absolute;font-size:22px;font-weight:700}
+.sub{position:absolute;font-size:17px;color:#5b6472;line-height:1.3}
+.card{position:absolute;background:#fff;border:2px solid #e2e5ea;border-radius:10px;padding:10px 14px}
+.card b{font-size:19px;font-weight:600;display:block}
+.card span{font-size:15px;color:#5b6472;line-height:1.3;display:block;margin-top:3px}
+.real{position:absolute;background:#eef6ee;border:2px solid #9fcf9f;border-radius:10px;padding:10px 14px}
+.real b{font-size:18px;font-weight:600;display:block}
+.real span{font-size:15px;color:#3f5a3f;line-height:1.3;display:block;margin-top:3px}
+.sensor{position:absolute;background:#fff;border:3px solid #d0202e;border-radius:10px;padding:10px 14px}
+.sensor b{font-size:19px;font-weight:700;color:#d0202e;display:block}
+.sensor span{font-size:15px;color:#333b48;line-height:1.3;display:block;margin-top:3px}
+.dark{position:absolute;background:#1d2533;border-radius:14px;color:#fff}
+.arrow{position:absolute;height:5px;background:#d0202e}
+.head{position:absolute;width:0;height:0;border-top:13px solid transparent;border-bottom:13px solid transparent;border-left:20px solid #d0202e}
+.gline{position:absolute;height:4px;background:#5b6472}
+.ghead{position:absolute;width:0;height:0;border-top:11px solid transparent;border-bottom:11px solid transparent;border-left:17px solid #5b6472}
+.step{position:absolute;background:#fff;border:2px solid #e2e5ea;border-radius:10px;padding:10px 14px}
+.step .t{font-size:18px;font-weight:700}
+.step .d{font-size:15px;color:#333b48;line-height:1.32;margin-top:4px}
+.mono{font-family:"DejaVu Sans Mono",monospace;font-size:14px;background:#eef0f3;border-radius:5px;padding:1px 5px}
+.foot{position:absolute;font-size:17px;line-height:1.45;border-radius:14px;padding:14px 24px}
+.tag{position:absolute;background:#fff;font-size:16px;font-weight:600;color:#5b6472;padding:0 10px}
+</style></head><body>
+
+<img class="a" src="../infosec4tc-logo.png" style="left:60px;top:38px;width:330px">
+<div class="a" style="right:60px;top:36px;text-align:right">
+ <div style="font-size:46px;font-weight:800">CS365 <span style="color:#d0202e">Sarab</span>: where to deploy</div>
+ <div style="font-size:23px;color:#5b6472;margin-top:4px">Behind your firewall, beside your real systems, never in front of them &middot; v0.2</div>
+</div>
+<div class="a" style="left:0;top:146px;width:2000px;height:4px;background:#d0202e"></div>
+
+<!-- internet -->
+<div class="panel" style="left:60px;top:186px;width:270px;height:600px"></div>
+<div class="h" style="left:84px;top:208px">Internet</div>
+<div class="sub" style="left:86px;top:252px;width:230px">Attackers scan for a way in</div>
+<div class="card" style="left:84px;top:320px;width:222px;height:88px"><b>An AI agent</b><span>reads, reasons, reuses</span></div>
+<div class="card" style="left:84px;top:422px;width:222px;height:88px"><b>An AI swarm</b><span>many machines, shared notes</span></div>
+<div class="card" style="left:84px;top:524px;width:222px;height:88px"><b>A scanner</b><span>a fixed list of probes</span></div>
+
+<div class="arrow" style="left:338px;top:470px;width:40px"></div><div class="head" style="left:376px;top:460px"></div>
+
+<!-- firewall -->
+<div class="dark" style="left:404px;top:186px;width:190px;height:600px"></div>
+<div class="a" style="left:422px;top:212px;width:156px;font-size:24px;font-weight:700;line-height:1.2;color:#fff">Your firewall or router</div>
+<div class="a" style="left:422px;top:296px;width:160px;font-size:15.5px;color:#aab3c2;line-height:1.35">Lets in only what your public servers need, plus the fake-door ports for the DMZ sensor.<br><br>Keeps the address of each visitor (port forwarding, no rewriting).<br><br>Stops every sensor from opening connections to your other machines.</div>
+
+<div class="arrow" style="left:600px;top:318px;width:34px"></div><div class="head" style="left:632px;top:308px"></div>
+
+<!-- A: DMZ -->
+<div class="zone" style="left:664px;top:186px;width:850px;height:264px"></div>
+<div class="h2" style="left:686px;top:204px"><span class="n">A</span>DMZ: facing the internet</div>
+<div class="sub" style="left:688px;top:252px;width:800px">Start here. The sensor's fake ports are reachable from outside, next to your real public servers.</div>
+<div class="real" style="left:688px;top:300px;width:330px;height:126px"><b>Real public servers</b><span>website, mail, VPN, APIs</span><span style="margin-top:10px">Untouched. Traffic to them never passes through Sarab.</span></div>
+<div class="sensor" style="left:1040px;top:300px;width:450px;height:126px"><b>Sarab sensor</b><span>Own small machine, no real data</span><span style="margin-top:8px">Fake doors open to the internet: web 8080, SSH 2222,<br>Telnet 2323, Redis 6379, Modbus 502</span></div>
+
+<!-- B: inside -->
+<div class="zone" style="left:664px;top:470px;width:850px;height:316px"></div>
+<div class="h2" style="left:686px;top:488px"><span class="n">B</span>Inside: one sensor per important segment</div>
+<div class="sub" style="left:688px;top:536px;width:800px">Not open to the internet. A touch here means someone is already inside and looking around.</div>
+<div class="panel" style="left:688px;top:578px;width:400px;height:188px;border-width:2px"></div>
+<div class="a" style="left:706px;top:590px;font-size:18px;font-weight:700">Server segment</div>
+<div class="real" style="left:706px;top:622px;width:170px;height:126px"><b>Real servers</b><span>files, databases, ERP</span></div>
+<div class="sensor" style="left:890px;top:622px;width:180px;height:126px"><b>Sarab</b><span>fake file, database and admin doors</span></div>
+<div class="panel" style="left:1102px;top:578px;width:390px;height:188px;border-width:2px"></div>
+<div class="a" style="left:1120px;top:590px;font-size:18px;font-weight:700">OT segment</div>
+<div class="real" style="left:1120px;top:622px;width:170px;height:126px"><b>Controllers, HMI</b><span>cold rooms, plant, building systems</span></div>
+<div class="sensor" style="left:1304px;top:622px;width:170px;height:126px"><b>Sarab</b><span>fake controller page and Modbus</span></div>
+
+<div class="arrow" style="left:1520px;top:470px;width:30px"></div><div class="head" style="left:1548px;top:460px"></div>
+
+<!-- block everywhere -->
+<div class="panel" style="left:1576px;top:186px;width:364px;height:600px;border-color:#d0202e;background:#fff"></div>
+<div class="h2" style="left:1598px;top:204px">Block it everywhere</div>
+<div class="sub" style="left:1600px;top:244px;width:320px">Each sensor writes alerts and a block list. Send them on:</div>
+<div class="step" style="left:1598px;top:300px;width:320px;height:126px"><div class="t">On the sensor (built in)</div><div class="d">The attacker is isolated on the fake doors within seconds. <span class="mono">--firewall</span> also drops it on the fake-door ports.</div></div>
+<div class="step" style="left:1598px;top:440px;width:320px;height:126px"><div class="t">Your perimeter firewall</div><div class="d">Import <span class="mono">sarab blocklist --plain</span> with a small scheduled job. Also works for cloud security groups.</div></div>
+<div class="step" style="left:1598px;top:580px;width:320px;height:186px"><div class="t">Wazuh</div><div class="d">A Wazuh agent on each sensor reads its alerts. Active response on rule 100905 blocks the address on your real servers. Alerts also go to Telegram, a webhook and the local dashboard.</div></div>
+
+<!-- return line to firewall -->
+<div class="a" style="left:497px;top:786px;width:1261px;height:24px;border-left:4px dashed #d0202e;border-right:4px dashed #d0202e;border-bottom:4px dashed #d0202e"></div>
+<div class="tag" style="left:930px;top:797px;color:#d0202e">the block list goes back to the firewall</div>
+
+<!-- bottom -->
+<div class="foot" style="left:60px;top:836px;width:925px;height:96px;background:#eef6ee;border:3px solid #9fcf9f"><b>Sarab is a decoy, not a gateway.</b> It never sits in the traffic path and never forwards traffic. Anyone who touches it had no reason to be there.</div>
+<div class="foot" style="left:1015px;top:836px;width:925px;height:96px;background:#f8f9fb;border:3px solid #e2e5ea"><b>Before you go live:</b> put your office, admin laptops, monitoring and your own scanners in <span class="mono">ignore_ips</span>. Never open the dashboard (8844); use an SSH tunnel.</div>
+
+<div class="a" style="left:60px;top:956px;font-size:16px;color:#6b7380">CS365 Sarab by InfoSec4TC FZE &middot; free for noncommercial and internal protection use &middot; &copy; 2026 InfoSec4TC FZE</div>
+<div class="a" style="right:60px;top:956px;font-size:16px;color:#6b7380">github.com/infosec4tc-hub/cs365-sarab</div>
+</body></html>

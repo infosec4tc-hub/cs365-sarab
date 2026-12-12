@@ -17,6 +17,9 @@ Written for Ubuntu Server 22.04 and 24.04. Every command is meant to be copied a
 - **In the office network:** a small machine, with the router forwarding the fake-door ports to it. Put it in a
   separate network segment (DMZ or guest VLAN) so that it cannot reach your internal machines.
 
+Inside the network, one sensor per important segment (servers, OT) catches an attacker who is already in.
+Placement diagram and firewall rules: [Where to deploy](../README.md#where-to-deploy).
+
 ## Step 1. Update the machine
 
 ```bash

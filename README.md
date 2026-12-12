@@ -171,6 +171,47 @@ Nothing real was touched: these were fake doors. Sarab is an alarm, not a shield
 The same alert is produced in Arabic. `[YOU RUN THIS]` appears when the attacker was hunting for something you listed
 in your inventory.
 
+## Where to deploy
+
+Sarab is a decoy, not a gateway. It sits **behind your firewall, beside your real systems**, never in front of them.
+No traffic to your real systems passes through it. Attackers find it because they scan, and every touch is
+suspicious because nobody has a reason to be there.
+
+![Where to deploy CS365 Sarab](docs/assets/where-to-deploy.png)
+
+| | Placement | What reaches it | What an alert tells you |
+|---|---|---|---|
+| **A** | **DMZ, facing the internet.** One sensor next to your real public servers. In the cloud: a small VPS at the same provider, with its own public IP | Anyone on the internet, on the fake-door ports your firewall forwards to it | Who is scanning you from outside, and whether it is an AI agent |
+| **B** | **Inside the network.** One sensor in each segment that matters most, for example servers and OT (controllers, HMI, cold rooms) | Only machines inside that part of the network | Someone is already inside and looking around: the most urgent alert |
+
+Start with **A**. Add **B** for the segments that would hurt most if an attacker reached them.
+
+**For every sensor**
+
+- Give it its own small machine (1 vCPU, 512 MB RAM) with **no real data** on it.
+- Open only the fake-door ports. With the example configuration they are web 8080, SSH 2222, Telnet 2323,
+  Redis 6379 and Modbus 502; change them in `/etc/sarab/sarab.conf`. Never open the dashboard port (8844): it listens
+  on `127.0.0.1` only, so reach it through an SSH tunnel.
+- On your firewall, stop the sensor from opening connections to your other machines. It only needs to send alerts
+  out: Telegram, your webhook or your Wazuh manager.
+- Forward the ports so that Sarab sees each visitor's real address. If a proxy that rewrites addresses sits in front
+  of it, every visitor looks like the same address. If that proxy is your own and sets `X-Forwarded-For`, set
+  `trust_forwarded_for = yes`.
+- Put your office, admin laptops, monitoring tools and **your own vulnerability scanners** in `[trust] ignore_ips`.
+  This matters most inside the network, where your own tools scan every machine.
+
+**Blocking across the whole network**
+
+Today Sarab isolates an attacker on its own fake doors, and with `install.sh --firewall` also drops it on the
+sensor's fake-door ports. To block the same address on your real systems:
+
+1. **Perimeter firewall, cloud security group or CDN:** import `sudo sarab blocklist --plain` with a small scheduled
+   job. See [docs/integrations.md](docs/integrations.md).
+2. **Wazuh:** install a Wazuh agent on each sensor to read its alerts. Active response on rule 100905 then blocks the
+   address on your real servers. See [integrations/wazuh/active-response.md](integrations/wazuh/active-response.md).
+
+Each sensor keeps its own block list. Sharing one list between several sensors is on the [roadmap](#roadmap).
+
 ## Install on Ubuntu
 
 You need one small Ubuntu Server 22.04 or 24.04 machine (1 vCPU and 512 MB RAM is enough) that holds **no real data**.
