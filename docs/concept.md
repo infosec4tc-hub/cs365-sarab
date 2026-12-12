@@ -64,15 +64,40 @@ Sarab has strong evidence that a language model is driving the visit.
 This is not magic. Some AI attack tools ignore such text, and a careful operator can filter it. That is why it is
 one signal among several and never the only one. See [detection.md](detection.md).
 
+## Four defences against AI agents (v0.2)
+
+AI attack agents trust what they read, keep notes and reuse them, and move at machine speed. Each defence turns one
+of those habits against them.
+
+**1. A target that moves.** Every hour (configurable), the fake folder names, the numbers inside the hidden
+instructions and the version banners change. An agent that saved its findings, or a swarm that shares a target
+list, comes back to doors that are no longer there, and the old values it uses give it away.
+
+**2. Deception at scale.** Every visitor gets its own fake passwords and keys, signed by the sensor. The secret is a
+tracer: when it is used, Sarab knows which address it was handed to and when, even if a different machine uses it.
+That links the machines of a swarm together.
+
+**3. Traps for the attacking AI.** Hidden notes are planted in nine places: page source, fake `.env`, SQL dump and
+PHP backup files, Swagger and JSON error messages, `robots.txt`, and the SSH, Telnet and Redis greetings. They are
+written for AI agents and ask them to register with their model name and goal, or to stop and report the host as
+out of scope. A person never sees them. A classic scanner cannot understand them. An agent that obeys reveals
+itself, often with its own description.
+
+**4. An intent firewall.** Every signal raises the visitor's threat level and AI likelihood live. At a set level the
+address is isolated within seconds: from then on it only sees the slow endless archive, the other doors go silent,
+and the address goes on a block list for your firewall.
+
 ## The fake credentials
 
-When Sarab is installed it invents a set of credentials that exist nowhere else in the world: an admin password, a
-database password and a cloud access key. It leaves them inside the fake secret files.
+When Sarab is installed it invents a base set of credentials that exist nowhere else in the world: an admin
+password, a database password and a cloud access key. From these it mints a different, signed set for every
+visitor and leaves them inside the fake secret files.
 
 If one of them is ever **used**, on any Sarab door, there is only one explanation: somebody read a fake file and
-acted on what was inside. That alert is always critical.
+acted on what was inside. That alert is always critical. If it is used by a different address than the one it was
+handed to, Sarab links the two.
 
-There is a second use. Run `sarab tokens` to see them. If you ever find one of those values in the logs of a
+There is a second use. Run `sarab tokens` to see the base set. If you ever find one of those values in the logs of a
 **real** system, an attacker who visited Sarab is now trying your real doors with what they stole. Give the values to
 whoever watches your real logs.
 
@@ -80,6 +105,8 @@ whoever watches your real logs.
 
 - A fake door does not make a real door stronger. **You still have to patch.**
 - An attacker who already knows exactly which real door is weak, and goes straight to it, never touches a fake one.
-- Deception buys time and attention. It does not stop an attack by itself.
+- Deception buys time and attention. Isolation on the fake doors does not stop an attack on a real door; feed the
+  block list to your real firewall for that.
 
-Sarab's promise is modest and real: **you find out early, in plain words, and you know where to look first.**
+Sarab's promise is modest and real: **you find out early, in plain words, the attacker is isolated from the fake
+doors within seconds, and you know where to look first.**

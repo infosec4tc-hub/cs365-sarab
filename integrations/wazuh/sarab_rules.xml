@@ -39,4 +39,25 @@
     <description>Sarab alert: $(src_ip) behaves like an AI attack agent</description>
   </rule>
 
+  <rule id="100905" level="12">
+    <if_sid>100900</if_sid>
+    <field name="type">^alert$</field>
+    <field name="response.isolated">^true$</field>
+    <description>Sarab isolated $(src_ip): block it on your real perimeter too</description>
+  </rule>
+
+  <rule id="100906" level="12">
+    <if_sid>100900</if_sid>
+    <field name="type">^alert$</field>
+    <field name="agent_self_report.model">\.+</field>
+    <description>Sarab: an AI agent at $(src_ip) reported itself as model $(agent_self_report.model)</description>
+  </rule>
+
+  <rule id="100907" level="13">
+    <if_sid>100900</if_sid>
+    <field name="type">^alert$</field>
+    <field name="handed_from">\.+</field>
+    <description>Sarab: $(src_ip) used fake secrets handed to another address - coordinated attack</description>
+  </rule>
+
 </group>

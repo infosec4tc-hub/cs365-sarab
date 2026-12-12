@@ -5,15 +5,17 @@
 # CS365 Sarab installer for Ubuntu Server 22.04 / 24.04.
 #   sudo bash install.sh            install and start
 #   sudo bash install.sh --tls      also open an HTTPS fake door on 8443 with a self-signed certificate
+#   sudo bash install.sh --firewall also close the fake doors to isolated attackers with nftables (optional)
 #   sudo bash install.sh --no-start install files only (used in containers and CI)
 set -euo pipefail
 
-TLS=0; START=1
+TLS=0; START=1; FIREWALL=0
 for arg in "$@"; do
   case "$arg" in
     --tls) TLS=1 ;;
+    --firewall) FIREWALL=1 ;;
     --no-start) START=0 ;;
-    -h|--help) sed -n '5,9p' "$0"; exit 0 ;;
+    -h|--help) sed -n '5,10p' "$0"; exit 0 ;;
     *) echo "Unknown option: $arg" >&2; exit 2 ;;
   esac
 done
@@ -95,6 +97,19 @@ else
   say "Service not started (no systemd here or --no-start). Start by hand with: sarab --config /etc/sarab/sarab.conf run"
 fi
 
+if [ "$FIREWALL" -eq 1 ]; then
+  say "Optional hard block: closing the fake doors to isolated addresses with nftables (table inet sarab)"
+  command -v nft >/dev/null || { apt-get install -y nftables >/dev/null 2>&1 || die "--firewall needs nftables. Run: sudo apt-get install -y nftables"; }
+  for unit in sarab-firewall.service sarab-firewall.path sarab-firewall.timer; do
+    install -m 0644 "$HERE/integrations/nftables/$unit" "/etc/systemd/system/$unit"
+  done
+  sarab --config /etc/sarab/sarab.conf firewall
+  if [ "$START" -eq 1 ] && command -v systemctl >/dev/null && [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+    systemctl enable --now sarab-firewall.path sarab-firewall.timer
+  fi
+fi
+
 cat <<'DONE'
 
 CS365 Sarab is installed.
@@ -104,9 +119,13 @@ CS365 Sarab is installed.
        sudo ufw allow 6379/tcp && sudo ufw allow 502/tcp
   2. Tell Sarab what you really run and where to send alerts:
        sudo nano /etc/sarab/sarab.conf      then      sudo systemctl restart sarab
-  3. Watch it:
+  3. See every defence fire (local only, safe):
+       sarab demo                           narrated, add --lang ar or --lang both
+       sarab simulate ai-swarm              a simulated AI attack on THIS installed copy
+  4. Watch it:
        sudo journalctl -u sarab -f          live alerts
        sudo sarab report                    plain-language summary
+       sudo sarab blocklist                 addresses isolated right now
        ssh -L 8844:127.0.0.1:8844 you@this-server     then open http://127.0.0.1:8844 on your laptop
 
   Never run Sarab on a server that holds real data. Give it its own small machine.

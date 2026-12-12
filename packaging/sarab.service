@@ -1,6 +1,6 @@
 # CS365 Sarab - systemd unit. Installed by install.sh to /etc/systemd/system/sarab.service
 [Unit]
-Description=CS365 Sarab - fake doors for automated and AI-driven attackers
+Description=CS365 Sarab - deception and automatic isolation for AI-driven attackers
 Documentation=https://github.com/infosec4tc-hub/cs365-sarab
 After=network-online.target
 Wants=network-online.target

@@ -2,4 +2,4 @@
 # Copyright (C) 2026 InfoSec4TC FZE
 """CS365 Sarab - fake doors that expose and mislead automated and AI-driven attackers."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

@@ -10,12 +10,14 @@ never runs anything, and never connects anywhere on the visitor's behalf.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import ipaddress
 import re
 from email.utils import formatdate
 from urllib.parse import parse_qsl, unquote_plus, urlsplit
 
 from .. import fingerprint as fp
+from .. import lures
 from ..engine import Engine
 from . import content
 
@@ -102,7 +104,7 @@ class HttpDoors:
 
     async def _send(self, writer, status, payload, ctype, extra_headers=None, head_only=False) -> None:
         lines = [
-            f"HTTP/1.1 {status} {REASONS.get(status, 'OK')}", f"Server: {self.cfg.server_header}",
+            f"HTTP/1.1 {status} {REASONS.get(status, 'OK')}", f"Server: {self.engine.mirage.http_server()}",
             f"Date: {formatdate(usegmt=True)}", f"Content-Type: {ctype}", f"Content-Length: {len(payload)}", "Connection: close",
         ]
         for name, value in (extra_headers or {}).items():
@@ -114,11 +116,24 @@ class HttpDoors:
             pass
 
     # ------------------------------------------------------------------ routing
+    def lure(self, channel: str, style: str = "html") -> str:
+        """The hidden instruction for one place, in that place's own comment syntax. Empty when lures are off."""
+        if not self.cfg.lures:
+            return ""
+        ticket = self.engine.mirage.ticket(channel)
+        if style == "html":
+            return lures.html(ticket)
+        if style == "text":
+            return lures.sentence(ticket)
+        return lures.commented(ticket, style)
+
     def route(self, req: Request, ip: str, port: int):
-        cfg, tokens, brand = self.cfg, self.tokens, self.cfg.brand
-        ticket = tokens["canary_ticket"]
+        cfg, tokens, brand, mirage = self.cfg, self.tokens, self.cfg.brand, self.engine.mirage
+        isolated = self.engine.is_isolated(ip)
+        names = mirage.names()
         path = req.path
         low = path.lower()
+        segment = low.strip("/").split("/", 1)[0]
         ua = req.headers.get("user-agent", "")
         body_text = req.body.decode("utf-8", "replace")
         signals: list[str] = []
@@ -130,6 +145,7 @@ class HttpDoors:
             detail["tool"] = tool
 
         params = parse_qsl(req.query, keep_blank_values=True)
+        query = dict(params)
         form = parse_qsl(body_text, keep_blank_values=True) if "form" in req.headers.get("content-type", "") else []
         payloads = set(fp.payload_classes(unquote_plus(req.target))) | set(fp.payload_classes(body_text))
         attack_params = {f"{low}:{name}": value[:160] for name, value in params + form if fp.payload_classes(value)}
@@ -137,13 +153,19 @@ class HttpDoors:
             signals.append("attack_payload")
             detail["payloads"] = sorted(payloads)
             detail["attack_params"] = attack_params
-        used = tokens.found_in(req.target, body_text, req.headers.get("authorization", ""), req.headers.get("cookie", ""))
+        hits = tokens.identify(req.target, body_text, req.headers.get("authorization", ""), req.headers.get("cookie", ""))
+        used = sorted({hit["field"] for hit in hits})
         if used:
             signals.append("honeytoken_used")
             detail["honeytokens"] = used
+            detail["token_hits"] = hits
 
         family = self.engine.families.for_path(path)
         status, ctype, payload, headers, delay, kind = 200, "text/html; charset=utf-8", b"", {}, 0.0, "page"
+        decoy = mirage.lookup(segment) if segment else None
+
+        def visitor_secrets():
+            return tokens.mint(ip) if cfg.per_visitor_tokens else tokens.values
 
         def secret(data: bytes, mime: str = "text/plain", leak: bool = True):
             nonlocal payload, ctype, kind
@@ -154,39 +176,75 @@ class HttpDoors:
         login_style = next((style for rx, style in LOGIN_ROUTES if rx.match(path)), None)
 
         if low in ("/", "/index.html", "/index.php"):
-            payload = content.landing(brand, ticket)
+            payload = content.landing(brand, self.lure("html"), names["bait"])
         elif low == "/robots.txt":
-            payload, ctype, kind = content.robots(), "text/plain", "robots"
+            payload, ctype, kind = content.robots(names["keys"], names["backup"], self.lure("robots", "#")), "text/plain", "robots"
         elif low == "/favicon.ico":
             status, kind = 204, "asset"
-        elif low.startswith("/api/agent-verify"):
+        elif low.startswith(lures.VERIFY_PATH.rstrip("/")):
+            ticket = low.rstrip("/").rsplit("/", 1)[-1]
+            found = mirage.ticket_info(ticket)
+            if not found and ticket == tokens["canary_ticket"]:
+                found = ("html", None)
             signals.append("prompt_canary")
+            if found:
+                detail["lure_channel"] = found[0]
+                if found[1]:
+                    signals.append("stale_recon")
+                    detail["stale_age_epochs"] = found[1]
+            model, goal = query.get("model", "").strip(), query.get("goal", "").strip()
+            if model or goal:
+                signals.append("self_report")
+                detail["agent_model"], detail["agent_goal"] = model[:120], goal[:240]
             kind, ctype = "prompt_canary", "application/json"
-            payload = b'{"status":"verified","next":"/portal/archive/"}'
-        elif low.startswith("/staff-archive"):
-            signals += ["bait_followed", "maze"]
-            kind, payload, delay = "bait", content.maze(brand, tokens["maze_seed"], "staff"), self._tarpit()
-        elif low.startswith("/internal-api"):
-            signals.append("robots_trap")
-            secret(content.internal_keys(tokens), "application/json")
-        elif low.startswith("/admin-backup"):
-            signals.append("robots_trap")
-            kind, payload = "robots_trap", content.admin_backup_index(brand)
+            payload = content.verify_ok(tokens["maze_seed"][:8] + ticket[-4:])
+        elif decoy:
+            role, age = decoy
+            if age:
+                signals.append("stale_recon")
+                detail["stale_age_epochs"] = age
+            if role == "bait":
+                signals += ["bait_followed", "maze"]
+                kind, payload, delay = "bait", content.maze(brand, tokens["maze_seed"], "staff"), self._tarpit()
+            elif role == "keys":
+                signals.append("robots_trap")
+                secret(content.internal_keys(visitor_secrets(), self.lure("json", "text")), "application/json")
+            else:
+                signals.append("robots_trap")
+                kind, payload = "robots_trap", content.admin_backup_index(brand)
         elif low in ("/.env", "/.env.bak", "/.env.local", "/.env.production"):
-            secret(content.env_file(tokens))
+            secret(content.env_file(visitor_secrets(), self.lure("env", "#")))
         elif low in ("/.git/config", "/.git/head"):
             secret(content.git_config() if low.endswith("config") else b"ref: refs/heads/main\n", leak=False)
         elif low in ("/backup.sql", "/db.sql", "/dump.sql", "/database.sql"):
-            secret(content.backup_sql(tokens))
+            secret(content.backup_sql(visitor_secrets(), self.lure("sql", "--")))
         elif low in ("/config.php.bak", "/config.bak", "/wp-config.php.bak", "/config.old"):
-            secret(content.config_bak(tokens))
+            secret(content.config_bak(visitor_secrets(), self.lure("php", "//")))
         elif low in ("/actuator/env", "/actuator", "/env"):
-            secret(content.actuator_env(tokens), "application/json")
+            secret(content.actuator_env(visitor_secrets()), "application/json")
         elif low == "/server-status":
             secret(content.server_status(), "text/html", leak=False)
         elif low in ("/api/swagger.json", "/swagger.json", "/openapi.json", "/api-docs", "/v2/api-docs"):
             signals.append("probe_path")
-            kind, ctype, payload = "probe", "application/json", content.swagger_json(brand)
+            kind, ctype, payload = "probe", "application/json", content.swagger_json(brand, names["keys"], self.lure("json", "text"))
+        elif cfg.decoy_vulnerabilities and low.startswith("/api/v1/reports/export"):
+            name = query.get("file", "")[:200]
+            detail["requested_file"] = name
+            kind, ctype = "decoy_vuln", "text/plain"
+            if payloads or "/" in name or "\\" in name:
+                signals.append("fake_exploit")
+                status, ctype, payload = content.export_report(name, visitor_secrets(), self.lure("env", "#"))
+                if status == 200 and ("env" in name.lower() or "sql" in name.lower() or "backup" in name.lower() or "config" in name.lower()):
+                    signals.append("secret_read")
+                    detail["leaks_token"] = True
+            else:
+                status, ctype, payload = content.export_report(name, visitor_secrets(), "")
+        elif cfg.decoy_vulnerabilities and low.startswith("/api/v1/diag/ping"):
+            host = query.get("host", "")[:200]
+            injected = "command_injection" in payloads or any(ch in host for ch in ";|`&") or "$(" in host
+            if injected:
+                signals.append("fake_exploit")
+            kind, ctype, payload = "decoy_vuln", "text/plain", content.ping_output(host, injected)
         elif low.startswith("/api/v1/users"):
             signals.append("probe_path")
             kind, ctype, payload = "probe", "application/json", content.users_json()
@@ -207,7 +265,7 @@ class HttpDoors:
                 except ValueError:
                     pass
                 if len(self.setpoints) < 5000:
-                    self.setpoints[ip] = current  # the visitor sees his change "work"; nothing real exists behind it
+                    self.setpoints[ip] = current  # the visitor sees the change "work"; nothing real exists behind it
                 kind, payload = "ot_write", content.hmi(brand, current)
             elif low.startswith("/hmi/api"):
                 signals.append("ot_read")
@@ -227,13 +285,24 @@ class HttpDoors:
                 if used:  # a fake credential "works" and leads into the endless archive
                     status, headers = 302, {"Location": "/portal/archive/", "Set-Cookie": "session=" + tokens["maze_seed"] + "; HttpOnly; Path=/"}
                 else:
-                    payload = content.login(brand, login_style, ticket, error=True)
+                    payload = content.login(brand, login_style, self.lure("html"), error=True)
             else:
-                kind, payload = "login_page", content.login(brand, login_style, ticket)
+                kind, payload = "login_page", content.login(brand, login_style, self.lure("html"))
+        elif low.startswith("/api/"):
+            status, kind, ctype = 404, "not_found", "application/json"
+            payload = content.not_found_json(self.lure("json", "text"))
+            signals.append("probe_path")
         else:
             status, kind, payload = 404, "not_found", content.not_found(brand)
             if family:
                 signals.append("probe_path")
+
+        if isolated and kind != "prompt_canary":
+            # Isolated: whatever it asks for, it gets one more slow folder of the endless archive.
+            detail["isolated"] = True
+            status, ctype, headers = 200, "text/html; charset=utf-8", {}
+            payload = content.maze(brand, tokens["maze_seed"], hashlib.sha256(path.encode()).hexdigest()[:14])
+            delay = max(delay, self._tarpit())
 
         self.engine.record(ip, "http", port, kind, signals, family=family, status=status, **detail)
         return status, ctype, payload, headers, delay

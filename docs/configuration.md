@@ -11,7 +11,7 @@ The annotated example is [config/sarab.conf.example](../config/sarab.conf.exampl
 |---|---|---|
 | `name` | `sarab-01` | Sensor name shown in every alert |
 | `language` | `en` | Alert language: `en`, `ar` or `both` |
-| `data_dir` | `/var/lib/sarab` | Where the fake credentials are kept |
+| `data_dir` | `/var/lib/sarab` | Where the fake credentials, the signing key and the block list are kept |
 | `log_dir` | `/var/log/sarab` | Where events and alerts are written |
 
 ## `[http]`
@@ -51,6 +51,35 @@ matching items are marked `[YOU RUN THIS]` and listed first.
 | `webhook_url` | Receives every alert as a JSON POST |
 | `telegram_bot_token`, `telegram_chat_id` | Sends the alert text to a Telegram chat |
 
+## `[moving_target]`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | `yes` | Rotate the fake folder names and the numbers inside hidden instructions |
+| `rotate_minutes` | `60` | Length of one epoch, 1 to 10080. Use 2 or 5 in a lab so that `stale_recon` shows quickly |
+| `rotate_banners` | `yes` | Also rotate the SSH and web server version banners |
+
+## `[deception]`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `per_visitor_tokens` | `yes` | Every visitor gets its own signed fake passwords and keys. `no` serves the same base set to everyone |
+| `lures` | `yes` | Hidden notes for AI agents in pages, files, error messages and network greetings |
+| `decoy_vulnerabilities` | `yes` | Fake export and ping endpoints that appear vulnerable and return invented data |
+
+## `[response]`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `quarantine` | `yes` | Isolate a visitor that crosses the threshold |
+| `quarantine_level` | `critical` | Level that triggers isolation: `low`, `medium`, `high`, `critical` |
+| `quarantine_on_ai` | `yes` | Also isolate at level `high` when the AI likelihood is `high` |
+| `quarantine_minutes` | `60` | How long isolation lasts, 1 to 10080 |
+| `blocklist_file` | empty | Block list path. Empty means `<data_dir>/blocklist.txt` |
+
+Isolation only changes what Sarab's own doors answer. To close the doors at the network level as well, install
+with `--firewall` (see [integrations.md](integrations.md)). Fill in `[trust] ignore_ips` first.
+
 ## `[dashboard]`
 
 | Key | Default | Meaning |
@@ -69,8 +98,9 @@ matching items are marked `[YOU RUN THIS]` and listed first.
 
 ## `[trust]`
 
-`ignore_ips` lists addresses or networks (CIDR) that never produce events or alerts: your own vulnerability scanner,
-your uptime monitor.
+`ignore_ips` lists addresses or networks (CIDR) that never produce events or alerts and are never isolated or
+blocked: your office, your admin laptop, your own vulnerability scanner, your uptime monitor. Fill it in before
+testing from your own machine against an installed sensor, or that machine will be isolated from the fake doors.
 
 ## Changing detection
 
