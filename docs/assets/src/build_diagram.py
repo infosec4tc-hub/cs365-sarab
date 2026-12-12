@@ -31,7 +31,7 @@ def main():
         with open(page, "w", encoding="utf-8") as fh:
             fh.write(html)
         try:
-            subprocess.run(["wkhtmltoimage", "-q", "--enable-local-file-access", "--width", "3200", "--height", "1600",
+            subprocess.run(["wkhtmltoimage", "-q", "--enable-local-file-access", "--width", "3200", "--height", "2000",
                             page, png], check=True)
         finally:
             os.unlink(page)

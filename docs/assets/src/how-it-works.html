@@ -1,6 +1,6 @@
 <html><head><meta charset="utf-8"><style>
 *{box-sizing:border-box}
-body{margin:0;width:2000px;height:1000px;background:#fff;font-family:Inter,sans-serif;color:#1b2330;position:relative}
+body{margin:0;width:2000px;height:1250px;background:#fff;font-family:Inter,sans-serif;color:#1b2330;position:relative}
 .a{position:absolute}
 .panel{position:absolute;border:3px solid #e2e5ea;border-radius:18px;background:#f8f9fb}
 .panel.red{border-color:#d0202e;background:#fff}
@@ -27,13 +27,16 @@ body{margin:0;width:2000px;height:1000px;background:#fff;font-family:Inter,sans-
 .iso .t{font-size:19px;font-weight:700}
 .iso li{font-size:15.5px;color:#333b48;line-height:1.35;margin-top:3px}
 .iso ul{margin:6px 0 0 0;padding-left:20px}
+.ai{position:absolute;background:#fff;border:2px solid #6d28d9;border-radius:10px;padding:12px 14px}
+.ai .t{font-size:18px;font-weight:700;color:#6d28d9}
+.ai .d{font-size:15px;color:#333b48;line-height:1.32;margin-top:6px}
 .foot{position:absolute;font-size:17px;line-height:1.45;border-radius:14px;padding:16px 24px}
 </style></head><body>
 
 <img class="a" src="../infosec4tc-logo.png" style="left:60px;top:38px;width:330px">
 <div class="a" style="right:60px;top:36px;text-align:right">
  <div style="font-size:46px;font-weight:800">CS365 <span style="color:#d0202e">Sarab</span>: how it works</div>
- <div style="font-size:23px;color:#5b6472;margin-top:4px">Deception and automatic isolation for AI-driven attackers &middot; v0.2</div>
+ <div style="font-size:23px;color:#5b6472;margin-top:4px">Deception and automatic isolation for AI-driven attackers &middot; v0.3</div>
 </div>
 <div class="a" style="left:0;top:146px;width:2000px;height:4px;background:#d0202e"></div>
 
@@ -90,10 +93,19 @@ body{margin:0;width:2000px;height:1000px;background:#fff;font-family:Inter,sans-
 <div class="pill" style="left:1640px;top:756px">Dashboard</div>
 <div class="pill" style="left:1762px;top:756px">Block list</div>
 
-<!-- bottom -->
-<div class="foot" style="left:60px;top:826px;width:925px;height:96px;background:#eef6ee;border:3px solid #9fcf9f"><b>Your real systems are never touched.</b> Sarab sits beside them, not in front of them. It never forwards traffic and never connects to the visitor's machine.</div>
-<div class="foot" style="left:1015px;top:826px;width:925px;height:96px;background:#f8f9fb;border:3px solid #e2e5ea"><b>Mislead, expose, isolate.</b> Sarab wastes an AI attacker's time, makes it reveal itself and isolates it on the fake doors. You still patch the real systems.</div>
+<!-- 5 optional AI layer -->
+<div class="panel" style="left:60px;top:822px;width:1880px;height:230px;border-color:#6d28d9;background:#f6f2ff"></div>
+<div class="h" style="left:84px;top:844px"><span class="n" style="background:#6d28d9">5</span>Optional AI layer: AI against AI</div>
+<div class="sub" style="left:620px;top:852px">Add an OpenRouter key in the dashboard Settings page. No key, or provider down: the rules do everything.</div>
+<div class="ai" style="left:84px;top:900px;width:440px;height:132px"><div class="t">Bait on demand</div><div class="d">An agent asks for a file Sarab has no page for. The AI writes the one it hopes to find, on the spot.</div></div>
+<div class="ai" style="left:548px;top:900px;width:440px;height:132px"><div class="t">Fake shell</div><div class="d">A stolen fake password opens a terminal that answers every command. Nothing runs; all is recorded.</div></div>
+<div class="ai" style="left:1012px;top:900px;width:440px;height:132px"><div class="t">AI analyst</div><div class="d">Each alert gets a verdict (AI agent, scanner, person), its goal and the one action to take, EN + AR.</div></div>
+<div class="ai" style="left:1476px;top:900px;width:440px;height:132px"><div class="t">Safety rails</div><div class="d">Fake secrets are swapped for signed ones. Rules alone isolate. Key hidden, calls capped.</div></div>
 
-<div class="a" style="left:60px;top:956px;font-size:16px;color:#6b7380">CS365 Sarab by InfoSec4TC FZE &middot; free for noncommercial and internal protection use &middot; &copy; 2026 InfoSec4TC FZE</div>
-<div class="a" style="right:60px;top:956px;font-size:16px;color:#6b7380">github.com/infosec4tc-hub/cs365-sarab</div>
+<!-- bottom -->
+<div class="foot" style="left:60px;top:1076px;width:925px;height:96px;background:#eef6ee;border:3px solid #9fcf9f"><b>Your real systems are never touched.</b> Sarab sits beside them, not in front of them. It never forwards traffic and never connects to the visitor's machine.</div>
+<div class="foot" style="left:1015px;top:1076px;width:925px;height:96px;background:#f8f9fb;border:3px solid #e2e5ea"><b>Mislead, expose, isolate.</b> Sarab wastes an AI attacker's time, makes it reveal itself and isolates it on the fake doors. You still patch the real systems.</div>
+
+<div class="a" style="left:60px;top:1206px;font-size:16px;color:#6b7380">CS365 Sarab by InfoSec4TC FZE &middot; free for noncommercial and internal protection use &middot; &copy; 2026 InfoSec4TC FZE</div>
+<div class="a" style="right:60px;top:1206px;font-size:16px;color:#6b7380">github.com/infosec4tc-hub/cs365-sarab</div>
 </body></html>

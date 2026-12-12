@@ -13,6 +13,16 @@
     {"name": "Xalgorix", "pattern": "xalgorix", "basis": "name match"},
     {"name": "Pentest Swarm AI", "pattern": "pentest[-_ ]?swarm", "basis": "name match"}
   ],
+  "ai_assistants": [
+    {"name": "ChatGPT agent", "pattern": "chatgpt-user|chatgpt agent", "basis": "user agent published by OpenAI for actions taken for a user"},
+    {"name": "OpenAI crawler", "pattern": "gptbot|oai-searchbot", "basis": "user agents published by OpenAI"},
+    {"name": "Claude agent", "pattern": "claude-user|claudebot|claude-searchbot|anthropic-ai", "basis": "user agents published by Anthropic"},
+    {"name": "Perplexity", "pattern": "perplexitybot|perplexity-user", "basis": "user agents published by Perplexity"},
+    {"name": "Mistral agent", "pattern": "mistralai-user", "basis": "user agent published by Mistral AI"},
+    {"name": "browser-use", "pattern": "browser[-_ ]use", "basis": "name match, open-source AI browsing agent"},
+    {"name": "LangChain", "pattern": "langchain", "basis": "name match"},
+    {"name": "AutoGPT", "pattern": "auto-?gpt", "basis": "name match"}
+  ],
   "scanners": [
     {"name": "Nuclei", "pattern": "nuclei"},
     {"name": "sqlmap", "pattern": "sqlmap"},

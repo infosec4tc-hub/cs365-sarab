@@ -4,6 +4,10 @@
 
 Each one speaks just enough of its protocol to be found and prodded. None of them can log anyone
 in, run a command or store data.
+
+v0.3: Telnet accepts exactly one kind of login, the fake credentials Sarab handed out in its decoy files.
+That login opens a fake shell. With the AI layer on, the AI invents the output of each command; without it,
+a few common commands get canned answers. Nothing typed there is ever executed.
 """
 
 from __future__ import annotations
@@ -12,8 +16,11 @@ import asyncio
 import re
 import struct
 
+from .. import ai as ai_mod
+from .. import fingerprint as fp
 from .. import lures
 from ..engine import Engine
+from . import content
 from .http import mask
 
 SSH_LIBS = re.compile(r"paramiko|libssh|asyncssh|golang|go\b|nmap|jsch|putty_?scp|russh|erlang", re.I)
@@ -75,11 +82,87 @@ class TcpDoors:
             user_s = re.sub(rb"\xff..", b"", user).decode("latin-1").strip()
             pass_s = password.decode("latin-1").strip()
             signals = ["login_attempt"]
-            if self.engine.tokens.found_in(user_s, pass_s):
+            hits = self.engine.tokens.identify(user_s, pass_s)
+            if hits:
                 signals.append("honeytoken_used")
-            self.engine.record(ip, "telnet", port, "login_attempt", signals, username=user_s[:80], password_masked=mask(pass_s))
+            self.engine.record(ip, "telnet", port, "login_attempt", signals, username=user_s[:80], password_masked=mask(pass_s),
+                               honeytokens=sorted({h["field"] for h in hits}) or None, token_hits=hits or None)
             await asyncio.sleep(2 if self.cfg.tarpit else 0)
+            if hits:   # the stolen fake password "works": in we go, into a shell that does not exist
+                await self.shell(reader, writer, ip, port, re.sub(r"[^A-Za-z0-9_.-]", "", user_s)[:32] or "admin")
+                return
             writer.write(b"\r\nLogin incorrect\r\n")
+
+    def canned(self, command: str, user: str, ip: str) -> str:
+        """Fallback answers for the fake shell when the AI layer is off or busy."""
+        words = command.split()
+        first = words[0] if words else ""
+        tokens = self.engine.tokens.mint(ip) if self.cfg.per_visitor_tokens else self.engine.tokens.values
+        if first in ("whoami",):
+            return user
+        if first == "id":
+            return f"uid=1001({user}) gid=1001({user}) groups=1001({user}),27(sudo)"
+        if first == "hostname":
+            return "portal-app-01"
+        if first == "pwd":
+            return f"/home/{user}"
+        if first == "uname":
+            return "Linux portal-app-01 5.15.0-112-generic #122-Ubuntu SMP Thu May 23 07:48:21 UTC 2024 x86_64 x86_64 x86_64 GNU/Linux"
+        if first == "ls":
+            return "backup  deploy.sh  notes.txt" + ("  .env  .bash_history" if "-a" in command else "")
+        if first in ("cd", "export", "clear", "history", "sudo") or not first:
+            return ""
+        if first == "echo":
+            return command[5:].strip().strip("'\"")
+        if first == "cat" and ".env" in command:
+            return content.env_file(tokens).decode()
+        if first == "cat" and "passwd" in command:
+            return ("root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\n"
+                    f"www-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\n{user}:x:1001:1001::/home/{user}:/bin/bash")
+        if first == "cat" and "notes" in command:
+            return f"db: 10.20.0.15 portal_app / {tokens['db_password']}\naws key in ~/.env, rotate after go-live"
+        return f"-bash: {first[:40]}: command not found"
+
+    async def shell(self, reader, writer, ip, port, user: str):
+        writer.write((f"\r\nWelcome to Ubuntu 22.04.4 LTS (GNU/Linux 5.15.0-112-generic x86_64)\r\n\r\n"
+                      f"Last login: Tue Dec  8 09:14:02 2026 from 10.20.0.7\r\n").encode())
+        engine, history = self.engine, []
+        for _ in range(40):
+            writer.write(f"{user}@portal-app-01:~$ ".encode())
+            line = await _line(reader, limit=512, timeout=120)
+            if line is None:
+                return
+            command = re.sub(rb"\xff..", b"", line).decode("utf-8", "replace").strip()[:300]
+            if command in ("exit", "logout", "quit"):
+                writer.write(b"logout\r\n")
+                return
+            signals = ["fake_shell"]
+            if engine.tokens.found_in(command):
+                signals.append("honeytoken_used")
+            payloads = fp.payload_classes(command)
+            engine.record(ip, "telnet", port, "shell_command", signals, command=command[:200], username=user,
+                          payloads=payloads or None)
+            output = None
+            if command and self.cfg.ai_shell and engine.ai.ready():
+                loop = asyncio.get_running_loop()
+                try:
+                    output = await asyncio.wait_for(
+                        loop.run_in_executor(engine.ai.pool, engine.ai.shell, command, user, history, self.cfg.brand, ip),
+                        self.cfg.ai_timeout + 3)
+                except Exception:
+                    output = None
+            if output is None:
+                output = self.canned(command, user, ip)
+            else:
+                tokens = engine.tokens.mint(ip) if self.cfg.per_visitor_tokens else engine.tokens.values
+                output = ai_mod.fill(output, tokens)[0]
+            history.append(command)
+            if output:
+                writer.write((output.replace("\r\n", "\n").replace("\n", "\r\n") + "\r\n").encode("utf-8", "replace"))
+            try:
+                await asyncio.wait_for(writer.drain(), 10)
+            except (asyncio.TimeoutError, ConnectionError):
+                return
 
     async def redis(self, reader, writer, ip, port):
         self.engine.record(ip, "redis", port, "connect")

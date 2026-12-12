@@ -48,6 +48,27 @@ webhook_url =
 # Telegram: create a bot with @BotFather, then put its token and your chat id here.
 telegram_bot_token =
 telegram_chat_id =
+# short (about seven lines, reads well on a phone) or full (every signal and all advice)
+style = short
+
+[ai]
+# Optional AI layer: bait written on demand for what an attacking AI hunts for, a fake shell, and an AI analyst
+# verdict in every alert. Off until a key is present. NEVER put the key in this file: add it in the dashboard
+# Settings page or with  sudo sarab ai-key  (stored in /var/lib/sarab/ai.key, readable by the service only).
+# auto = on when a key is saved, yes, or no (rules only)
+enabled = auto
+provider = openrouter
+# Any OpenAI-compatible endpoint. https only, or http://127.0.0.1 for a local model.
+base_url = https://openrouter.ai/api/v1
+model = openai/gpt-4o-mini
+# Seconds to wait before falling back to the rules
+timeout = 12
+# Cost caps: calls per hour for the whole sensor, and per attacking address
+max_calls_per_hour = 120
+max_calls_per_source = 12
+analysis = yes
+decoys = yes
+shell = yes
 
 [moving_target]
 # The fake folders, the numbers inside hidden instructions and the version banners change on a timer.

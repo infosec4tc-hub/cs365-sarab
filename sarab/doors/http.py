@@ -5,6 +5,10 @@
 It is written on the standard library on purpose. It parses a request line and headers, reads a
 capped body, and answers with fixed, invented content. It never opens a file named by the visitor,
 never runs anything, and never connects anywhere on the visitor's behalf.
+
+v0.3: with the AI layer on, a suspicious request for a file Sarab has no page for (a config, a key file, a
+backup...) is answered with a file the AI writes for exactly that path. The credentials in it are the
+visitor's own signed fake tokens, so the moment they are used the trap closes as with any other decoy.
 """
 
 from __future__ import annotations
@@ -12,10 +16,12 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import ipaddress
+import json
 import re
 from email.utils import formatdate
 from urllib.parse import parse_qsl, unquote_plus, urlsplit
 
+from .. import ai as ai_mod
 from .. import fingerprint as fp
 from .. import lures
 from ..engine import Engine
@@ -32,6 +38,12 @@ LOGIN_ROUTES = [
     (re.compile(r"^/(remote/login|vpn|sslvpn)(/.*)?$", re.I), "vpn"),
 ]
 LINKED_FROM_HOME = ("/login", "/remote/login", "/hmi", "/portal/archive/")
+# Paths an attacker asks for when it hunts for something worth stealing. These get an AI-written decoy.
+HUNT = re.compile(
+    r"\.(env|ya?ml|json|conf|cfg|ini|sql|bak|old|backup|txt|xml|properties|pem|key|log|toml|php|py|sh|zip|tar|gz)$"
+    r"|secret|credential|passw|token|api[-_]?key|config|backup|dump|private|\.aws|\.ssh|\.docker|\.kube|\.npmrc|\.pgpass"
+    r"|wp-config|internal|vault|\.git|kubeconfig|terraform|ansible|jenkins|id_rsa|id_ed25519", re.I)
+NEED_AI = object()
 
 
 def mask(password: str) -> str:
@@ -93,10 +105,29 @@ class HttpDoors:
                 ip = str(ipaddress.ip_address(candidate))
             except ValueError:
                 pass
-        status, ctype, payload, extra_headers, delay = self.route(request, ip, port)
+        result = self.route(request, ip, port)
+        if result is NEED_AI:
+            result = self.route(request, ip, port, ai_text=await self._ai_decoy(request, ip) or "")
+        status, ctype, payload, extra_headers, delay = result
         if delay:
             await asyncio.sleep(delay)
         await self._send(writer, status, payload, ctype, extra_headers, head_only=request.method == "HEAD")
+
+    async def _ai_decoy(self, req, ip: str) -> str | None:
+        engine = self.engine
+        key = engine.families.for_path(req.path)
+        looks_like = engine.families.describe(key, "en")[0] if key else ""
+        loop = asyncio.get_running_loop()
+        try:
+            return await asyncio.wait_for(
+                loop.run_in_executor(engine.ai.pool, engine.ai.decoy, req.path, req.method, self.cfg.brand, looks_like, ip),
+                self.cfg.ai_timeout + 3)
+        except Exception:
+            return None
+
+    def _ai_wanted(self, req, low: str, isolated: bool) -> bool:
+        return (not isolated and req.method in ("GET", "HEAD", "POST") and bool(HUNT.search(low))
+                and self.cfg.ai_decoys and self.engine.ai.ready())
 
     def _non_http(self, ip: str, port: int, data: bytes) -> None:
         note = "tls_client_hello" if data[:2] == b"\x16\x03" else "not_http"
@@ -127,7 +158,9 @@ class HttpDoors:
             return lures.sentence(ticket)
         return lures.commented(ticket, style)
 
-    def route(self, req: Request, ip: str, port: int):
+    def route(self, req: Request, ip: str, port: int, ai_text: str | None = None):
+        """Answer one request. Returns NEED_AI (before recording anything) when an AI decoy should be written
+        first; the caller then calls again with ai_text set ("" when the AI could not help)."""
         cfg, tokens, brand, mirage = self.cfg, self.tokens, self.cfg.brand, self.engine.mirage
         isolated = self.engine.is_isolated(ip)
         names = mirage.names()
@@ -288,6 +321,23 @@ class HttpDoors:
                     payload = content.login(brand, login_style, self.lure("html"), error=True)
             else:
                 kind, payload = "login_page", content.login(brand, login_style, self.lure("html"))
+        elif ai_text is None and self._ai_wanted(req, low, isolated):
+            return NEED_AI
+        elif ai_text:
+            filled, placed = ai_mod.fill(ai_text, visitor_secrets())
+            mime = "text/plain; charset=utf-8"
+            if low.endswith(".json"):
+                try:
+                    json.loads(filled)
+                    mime = "application/json"
+                except ValueError:
+                    pass
+            elif low.endswith(".xml"):
+                mime = "application/xml"
+            secret(filled.encode("utf-8", "replace"), mime, leak=placed)
+            signals.append("ai_decoy")
+            detail["ai_decoy"] = True
+            family = family or "secrets"
         elif low.startswith("/api/"):
             status, kind, ctype = 404, "not_found", "application/json"
             payload = content.not_found_json(self.lure("json", "text"))

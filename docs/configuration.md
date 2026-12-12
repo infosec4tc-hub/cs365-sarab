@@ -1,6 +1,10 @@
 # Configuration
 
 One file: `/etc/sarab/sarab.conf`. Plain INI. Restart after changes: `sudo systemctl restart sarab`.
+
+Most day-to-day settings can also be changed in the dashboard **Settings** page, without a restart. Those are saved
+to `/var/lib/sarab/settings.conf` (readable by the service only), which is read after `sarab.conf` and wins over it.
+Only the keys marked *Settings page* below can be set there. Remove that file to go back to `sarab.conf` alone.
 Check a file without starting anything: `sarab --config /etc/sarab/sarab.conf check`.
 
 The annotated example is [config/sarab.conf.example](../config/sarab.conf.example).
@@ -50,6 +54,29 @@ matching items are marked `[YOU RUN THIS]` and listed first.
 | `min_level` | Lowest level that produces an alert: `low`, `medium`, `high`, `critical` |
 | `webhook_url` | Receives every alert as a JSON POST |
 | `telegram_bot_token`, `telegram_chat_id` | Sends the alert text to a Telegram chat |
+| `style` | `short` (default, about seven lines, phone friendly) or `full` (every signal and all advice) |
+
+All `[alerts]` keys can be set in the Settings page.
+
+## `[ai]`
+
+The optional AI layer. Off until a key is present. See [ai.md](ai.md).
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | `auto` | `auto` = on when a key is saved, `yes`, or `no` (rules only). *Settings page* |
+| `provider` | `openrouter` | Label only. Any OpenAI-compatible `/chat/completions` endpoint works |
+| `base_url` | `https://openrouter.ai/api/v1` | The endpoint. Must be `https://`, or `http://` on 127.0.0.1 for a local model |
+| `model` | `openai/gpt-4o-mini` | Model name at the provider. *Settings page* |
+| `key_file` | empty | Where the key is kept. Empty = `/var/lib/sarab/ai.key`. The `SARAB_AI_KEY` environment variable wins over it |
+| `timeout` | `12` | Seconds to wait for an answer before falling back to the rules |
+| `max_calls_per_hour` | `120` | Cost cap across the sensor. `0` switches the AI off. *Settings page* |
+| `max_calls_per_source` | `12` | Cap per attacking address per hour, so one attacker cannot spend your budget |
+| `analysis` | `yes` | AI analyst verdict and advice in alerts. *Settings page* |
+| `decoys` | `yes` | AI-written bait files for paths Sarab has no page for. *Settings page* |
+| `shell` | `yes` | AI fake shell after a stolen fake password is used on Telnet. *Settings page* |
+
+Never put the key in `sarab.conf`. Use the Settings page or `sudo sarab ai-key`.
 
 ## `[moving_target]`
 

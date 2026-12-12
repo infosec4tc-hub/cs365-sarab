@@ -23,6 +23,8 @@ THREAT = {
     "fast": 10, "broad": 10, "adaptive": 15, "maze": 10, "ot_read": 15, "ot_write": 45,
     # v0.2: moving target, deception at scale, lures everywhere, intent
     "token_handoff": 30, "stale_recon": 15, "agent_cadence": 5, "fake_exploit": 20, "self_report": 10,
+    # v0.3: AI assistants and browsing agents, AI-written decoys, the fake shell
+    "ua_ai_assistant": 10, "ai_decoy": 5, "fake_shell": 30,
 }
 # AI weights: how strongly does the signal suggest an LLM-driven agent rather than a person or a
 # classic scanner.
@@ -30,6 +32,7 @@ AI = {
     "ua_ai_tool": 60, "prompt_canary": 60, "fast_chain": 35, "adaptive": 20, "deep_maze": 15,
     "fast_and_broad": 15, "ua_library": 10, "bait_followed": 10,
     "self_report": 40, "token_handoff": 25, "stale_recon": 25, "agent_cadence": 15, "fake_exploit": 10,
+    "ua_ai_assistant": 40, "ai_decoy": 5, "fake_shell": 10,
 }
 ALWAYS_CRITICAL = ("honeytoken_used", "ot_write")
 LEVELS = ("low", "medium", "high", "critical")
@@ -51,7 +54,7 @@ class Signatures:
             raw = json.load(fh)
         self.groups = {
             group: [(item["name"], re.compile(item["pattern"], re.I)) for item in raw.get(group, [])]
-            for group in ("ai_tools", "scanners", "libraries")
+            for group in ("ai_tools", "ai_assistants", "scanners", "libraries")
         }
 
     def classify(self, user_agent: str) -> tuple[str | None, str | None]:
@@ -59,7 +62,8 @@ class Signatures:
         ua = (user_agent or "").strip()
         if not ua:
             return "ua_library", "empty user agent"
-        for group, signal in (("ai_tools", "ua_ai_tool"), ("scanners", "ua_scanner"), ("libraries", "ua_library")):
+        for group, signal in (("ai_tools", "ua_ai_tool"), ("ai_assistants", "ua_ai_assistant"), ("scanners", "ua_scanner"),
+                              ("libraries", "ua_library")):
             for name, pattern in self.groups[group]:
                 if pattern.search(ua):
                     return signal, name

@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from . import fingerprint as fp
 from . import i18n
 from .advice import Families
+from .ai import AI
 from .alerts import Notifier
 from .config import Config
 from .honeytokens import Honeytokens
@@ -23,7 +24,9 @@ from .mirage import Mirage
 _CTRL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 RANK = {name: i for i, name in enumerate(fp.LEVELS)}
 AI_RANK = {"low": 0, "medium": 1, "high": 2}
-HEADLINES = ("honeytoken_used", "ot_write", "prompt_canary", "token_handoff", "isolated")
+HEADLINES = ("honeytoken_used", "ot_write", "prompt_canary", "token_handoff", "isolated", "fake_shell")
+TRAIL_KEYS = ("method", "path", "query", "user_agent", "command", "username", "payloads", "requested_file", "client_version",
+              "function_code", "honeytokens", "agent_model", "agent_goal", "ai_decoy", "tool")
 
 
 def clean(value, limit: int = 512):
@@ -65,6 +68,8 @@ class Session:
         self.cadence: str | None = None
         self.isolated_at = 0.0
         self.isolated_after = 0
+        self.trail: collections.deque = collections.deque(maxlen=15)
+        self.ai_verdict: dict = {}
 
     def summary(self) -> dict:
         return {
@@ -73,6 +78,7 @@ class Session:
             "level": self.level, "threat_score": fp.threat_score(self.signals), "ai_likelihood": self.ai,
             "ai_score": fp.ai_score(self.signals), "tools": sorted(self.tools), "signals": sorted(self.signals),
             "families": dict(self.families.most_common(6)),
+            "ai_verdict": {k: self.ai_verdict.get(k) for k in ("verdict", "confidence", "goal_en", "goal_ar")} if self.ai_verdict else {},
         }
 
 
@@ -87,6 +93,8 @@ class Engine:
         self.signatures = fp.Signatures()
         self.families = Families()
         self.notifier = notifier or Notifier(cfg)
+        self.ai = AI(cfg)
+        self.notifier.engine = self
         self.sessions: dict[str, Session] = {}
         self.events_path = os.path.join(cfg.log_dir, "events.jsonl")
         self.alerts_path = os.path.join(cfg.log_dir, "alerts.jsonl")
@@ -192,6 +200,11 @@ class Engine:
             event[key] = [clean(v) for v in value] if isinstance(value, (list, tuple, set)) else clean(value)
         self._append(self.events_path, event)
         self.recent_events.append(event)
+        step = {"door": door, "kind": kind, "t": round(ts - session.first, 1)}
+        for key in TRAIL_KEYS:
+            if event.get(key) not in (None, "", [], {}):
+                step[key] = event[key] if not isinstance(event[key], str) else event[key][:160]
+        session.trail.append(step)
         self.totals["events"] += 1
         self.totals["door:" + door] += 1
         self._maybe_alert(session, event)
@@ -213,7 +226,7 @@ class Engine:
         self._append(self.alerts_path, alert)
         self.recent_alerts.append(alert)
         self.totals["alerts"] += 1
-        self.notifier.send(alert)
+        self.notifier.send(alert, self.ai_context(session) if self.ai.ready() else None)
 
     def build_alert(self, session: Session, event: dict) -> dict:
         looking = []
@@ -235,10 +248,83 @@ class Engine:
             },
             "agent_self_report": dict(session.declared), "handed_from": sorted(session.handed_from),
             "lure_channels": sorted(session.lure_channels), "cadence": session.cadence or "",
+            "text_full": {},
         }
         for lang in ("en", "ar"):
-            alert["text"][lang] = self.render(alert, lang)
+            alert["text_full"][lang] = self.render(alert, lang)
+            alert["text"][lang] = self.render_short(alert, lang) if self.cfg.alert_style == "short" else alert["text_full"][lang]
         return alert
+
+    def ai_context(self, session: Session) -> dict:
+        """What the AI analyst gets to read: the evidence, already cleaned and capped. All of it is attacker-made."""
+        return {
+            "rule_level": session.level, "rule_threat_score": fp.threat_score(session.signals),
+            "rule_ai_likelihood": session.ai, "rule_ai_score": fp.ai_score(session.signals),
+            "signals": [{"name": n, "meaning": i18n.SIGNALS[n][0]} for n in sorted(session.signals, key=session.signals.get)
+                        if n in i18n.SIGNALS],
+            "tools_from_user_agent": sorted(session.tools), "doors": sorted(session.doors),
+            "looking_for": [self.families.describe(k, "en")[0] for k, _ in session.families.most_common(4) if k in self.families.by_key],
+            "self_report_untrusted": dict(session.declared), "cadence": session.cadence or "",
+            "secret_passed_from_other_address": bool(session.handed_from), "isolated": bool(session.isolated_at),
+            "seconds_active": round(session.last - session.first, 1), "requests": session.count,
+            "recent_actions": list(session.trail),
+        }
+
+    def apply_ai(self, alert: dict, analysis: dict) -> None:
+        """Called from the notifier thread when the AI analyst answered: keep it, show it, log it."""
+        alert["ai_analysis"] = analysis
+        session = self.sessions.get(alert["src_ip"])
+        if session is not None:
+            session.ai_verdict = analysis
+        for lang in ("en", "ar"):
+            alert["text"][lang] = self.render_short(alert, lang) if self.cfg.alert_style == "short" else (
+                alert["text_full"][lang] + "\n" + self.ai_lines(alert, lang))
+        self._append(self.alerts_path, {"program": "sarab", "type": "ai_analysis", "sensor": self.cfg.name, "ts": now_iso(),
+                                        "src_ip": alert["src_ip"], "alert_ts": alert["ts"], **analysis})
+
+    def ai_lines(self, alert: dict, lang: str) -> str:
+        t = lambda key: i18n.pick(i18n.TEXT[key], lang)
+        a = alert.get("ai_analysis") or {}
+        if not a:
+            return ""
+        head = f"{t('s_ai_says')}: {t('v_' + a['verdict'])} {a['confidence']}%"
+        story = a.get(f"summary_{lang}") or a.get(f"goal_{lang}") or ""
+        return head + (". " + story if story else "")
+
+    def render_short(self, alert: dict, lang: str) -> str:
+        """The compact alert: what it is, what it did, what to do. About seven lines per language."""
+        t = lambda key: i18n.pick(i18n.TEXT[key], lang)
+        sep = "، " if lang == "ar" else "; "
+        line2 = f"{t('s_ai')}: {t(alert['ai_likelihood'])} ({alert['ai_score']}/100)"
+        if alert["tools"]:
+            line2 += f" · {t('tool')}: {', '.join(alert['tools'])[:60]}"
+        model = (alert.get("agent_self_report") or {}).get("model")
+        if model:
+            line2 += f" · {t('s_model')}: {model[:40]}"
+        lines = [f"{t('s_title')} [{t(alert['level']).upper()}] {alert['sensor']} · {alert['src_ip']}", line2]
+        ordered = [n for n in i18n.SHORT_ORDER if n in alert["signals"] and n != "touched"]
+        if ordered:
+            more = len(ordered) - 3
+            extra = (f" (+{more})" if more > 0 else "")
+            lines.append(f"{t('s_seen')}: " + sep.join(i18n.pick(i18n.SHORT[n], lang) for n in ordered[:3]) + extra)
+        if alert["looking_for"]:
+            titles = [self.families.describe(item["family"], lang)[0] + (" [" + t("inventory") + "]" if item["in_inventory"] else "")
+                      for item in alert["looking_for"][:2]]
+            lines.append(f"{t('s_wants')}: " + sep.join(titles))
+        analysis = alert.get("ai_analysis") or {}
+        if analysis:
+            lines.append(self.ai_lines(alert, lang))
+        action = analysis.get(f"action_{lang}", "")
+        if not action and alert["looking_for"]:
+            advice = self.families.describe(alert["looking_for"][0]["family"], lang)[1]
+            action = re.split(r"(?<=[.!؟?])\s", advice, maxsplit=1)[0]
+        if action:
+            lines.append(f"{t('s_do')}: {action}")
+        response = alert.get("response") or {}
+        if response.get("isolated"):
+            lines.append(t("s_isolated").format(seconds=response.get("seconds_to_isolate"), until=(response.get("until") or "")[11:16]))
+        lines.append(t("s_note"))
+        return "\n".join(lines)
 
     def render(self, alert: dict, lang: str) -> str:
         t = lambda key: i18n.pick(i18n.TEXT[key], lang)

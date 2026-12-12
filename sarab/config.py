@@ -20,7 +20,7 @@ DEFAULTS = {
     },
     "tcp": {"bind": "0.0.0.0", "ssh": "2222", "telnet": "2323", "redis": "6379", "modbus": "5020"},
     "inventory": {"products": ""},
-    "alerts": {"min_level": "medium", "webhook_url": "", "telegram_bot_token": "", "telegram_chat_id": ""},
+    "alerts": {"min_level": "medium", "webhook_url": "", "telegram_bot_token": "", "telegram_chat_id": "", "style": "short"},
     "dashboard": {"enabled": "yes", "bind": "127.0.0.1", "port": "8844"},
     "limits": {"max_connections": "300", "max_per_ip": "20", "session_minutes": "30"},
     "trust": {"ignore_ips": ""},
@@ -30,7 +30,24 @@ DEFAULTS = {
         "quarantine": "yes", "quarantine_level": "critical", "quarantine_on_ai": "yes",
         "quarantine_minutes": "60", "blocklist_file": "",
     },
+    # v0.3: optional AI layer. Off until a key exists; the rules keep working without it.
+    "ai": {
+        "enabled": "auto", "provider": "openrouter", "base_url": "https://openrouter.ai/api/v1",
+        "model": "openai/gpt-4o-mini", "key_file": "", "timeout": "12", "max_calls_per_hour": "120",
+        "max_calls_per_source": "12", "decoys": "yes", "shell": "yes", "analysis": "yes",
+    },
 }
+
+# What the dashboard Settings page may change. It writes them to <data_dir>/settings.conf, which is read
+# after the main file, so nothing in /etc has to be writable by the service.
+OVERLAY_KEYS = {
+    "ai": ("enabled", "model", "decoys", "shell", "analysis", "max_calls_per_hour"),
+    "alerts": ("min_level", "webhook_url", "telegram_bot_token", "telegram_chat_id", "style"),
+    "response": ("quarantine", "quarantine_minutes", "quarantine_on_ai"),
+    "trust": ("ignore_ips",),
+}
+SETTINGS_FILE = "settings.conf"
+AI_KEY_FILE = "ai.key"
 
 LEVELS = ("low", "medium", "high", "critical")
 
@@ -93,7 +110,28 @@ class Config:
     quarantine_on_ai: bool = True
     quarantine_minutes: int = 60
     blocklist_file: str = ""
+    alert_style: str = "short"
+    ai_enabled: str = "auto"
+    ai_provider: str = "openrouter"
+    ai_base_url: str = "https://openrouter.ai/api/v1"
+    ai_model: str = "openai/gpt-4o-mini"
+    ai_key_file: str = ""
+    ai_timeout: float = 12.0
+    ai_max_calls_per_hour: int = 120
+    ai_max_calls_per_source: int = 12
+    ai_decoys: bool = True
+    ai_shell: bool = True
+    ai_analysis: bool = True
     source: str = "(built-in defaults)"
+    overlay: str = ""
+
+    @property
+    def settings_path(self) -> str:
+        return os.path.join(self.data_dir, SETTINGS_FILE)
+
+    @property
+    def ai_key_path(self) -> str:
+        return self.ai_key_file or os.path.join(self.data_dir, AI_KEY_FILE)
 
     @property
     def blocklist_path(self) -> str:
@@ -120,6 +158,10 @@ def load(path: str | None = None) -> Config:
     else:
         if path:
             raise FileNotFoundError(f"config file not found: {path}")
+    overlay = read_overlay(os.path.join(parser["sarab"]["data_dir"].strip(), SETTINGS_FILE))
+    for section, values in overlay.items():
+        for key, value in values.items():
+            parser[section][key] = value
 
     s, h, t = parser["sarab"], parser["http"], parser["tcp"]
     a, d, lim = parser["alerts"], parser["dashboard"], parser["limits"]
@@ -148,6 +190,21 @@ def load(path: str | None = None) -> Config:
     quarantine_minutes = int(resp["quarantine_minutes"])
     if not 1 <= quarantine_minutes <= 10080:
         raise ValueError("[response] quarantine_minutes must be between 1 and 10080")
+    ai = parser["ai"]
+    ai_enabled = ai["enabled"].strip().lower()
+    if ai_enabled not in ("auto", "yes", "no"):
+        raise ValueError("[ai] enabled must be auto, yes or no")
+    if ai["provider"].strip().lower() not in ("openrouter", "openai-compatible"):
+        raise ValueError("[ai] provider must be openrouter or openai-compatible")
+    base_url = ai["base_url"].strip().rstrip("/")
+    if not base_url.startswith("https://") and not base_url.startswith(("http://127.0.0.1", "http://localhost")):
+        raise ValueError("[ai] base_url must start with https:// (or http://127.0.0.1 for a local model)")
+    model = ai["model"].strip()
+    if not model or len(model) > 120 or any(ch.isspace() for ch in model):
+        raise ValueError("[ai] model must be one model name, for example openai/gpt-4o-mini")
+    style = a["style"].strip().lower()
+    if style not in ("short", "full"):
+        raise ValueError("[alerts] style must be short or full")
     tls_ports = _ports(h["tls_ports"])
     if tls_ports and not (h["tls_cert"].strip() and h["tls_key"].strip()):
         raise ValueError("[http] tls_ports needs tls_cert and tls_key")
@@ -169,5 +226,49 @@ def load(path: str | None = None) -> Config:
         decoy_vulnerabilities=_bool(dec["decoy_vulnerabilities"]), quarantine=_bool(resp["quarantine"]),
         quarantine_level=quarantine_level, quarantine_on_ai=_bool(resp["quarantine_on_ai"]),
         quarantine_minutes=quarantine_minutes,
-        blocklist_file=resp["blocklist_file"].strip(), source=source,
+        blocklist_file=resp["blocklist_file"].strip(), alert_style=style,
+        ai_enabled=ai_enabled, ai_provider=ai["provider"].strip().lower(), ai_base_url=base_url, ai_model=model,
+        ai_key_file=ai["key_file"].strip(), ai_timeout=max(2.0, min(60.0, float(ai["timeout"]))),
+        ai_max_calls_per_hour=max(0, min(5000, int(ai["max_calls_per_hour"]))),
+        ai_max_calls_per_source=max(0, min(500, int(ai["max_calls_per_source"]))),
+        ai_decoys=_bool(ai["decoys"]), ai_shell=_bool(ai["shell"]), ai_analysis=_bool(ai["analysis"]),
+        source=source, overlay=os.path.abspath(os.path.join(s["data_dir"].strip(), SETTINGS_FILE)) if overlay else "",
     )
+
+
+def read_overlay(path: str) -> dict:
+    """The dashboard's saved settings. Only the keys in OVERLAY_KEYS are taken; anything else is ignored."""
+    if not os.path.isfile(path):
+        return {}
+    parser = configparser.ConfigParser(interpolation=None)
+    try:
+        parser.read(path, encoding="utf-8")
+    except (configparser.Error, OSError, UnicodeDecodeError):
+        return {}
+    out = {}
+    for section, keys in OVERLAY_KEYS.items():
+        if parser.has_section(section):
+            values = {k: parser[section][k] for k in keys if k in parser[section]}
+            if values:
+                out[section] = values
+    return out
+
+
+def write_overlay(path: str, values: dict) -> None:
+    """Save dashboard settings (section -> key -> value), owner-only, atomically."""
+    current = read_overlay(path)
+    for section, items in values.items():
+        allowed = OVERLAY_KEYS.get(section, ())
+        for key, value in items.items():
+            if key in allowed:
+                current.setdefault(section, {})[key] = str(value).replace("\n", " ").replace("\r", " ").strip()
+    parser = configparser.ConfigParser(interpolation=None)
+    for section, items in current.items():
+        parser[section] = items
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    tmp = path + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write("# Saved by the CS365 Sarab dashboard. Read after the main configuration file.\n")
+        parser.write(fh)
+    os.replace(tmp, path)

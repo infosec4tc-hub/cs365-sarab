@@ -6,14 +6,15 @@
 
 **Deception and automatic isolation for AI-driven attackers.**
 Fake doors that mislead autonomous attack agents, make them reveal themselves, and isolate them within seconds.
-Plain-language alerts in English and Arabic. One command on Ubuntu. No dependencies.
+Optional AI layer: AI against AI, it writes the exact bait an attacking agent hunts for and explains every attack.
+Short plain-language alerts in English and Arabic. Radar dashboard with a Settings page. One command on Ubuntu. No dependencies.
 Built for small, medium and large networks, in both IT and OT.
 
 [![License: source-available, noncommercial](https://img.shields.io/badge/license-source--available%20%7C%20noncommercial-blue.svg)](LICENSE)
 ![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)
 ![Platform: Ubuntu](https://img.shields.io/badge/platform-Ubuntu%2022.04%20%7C%2024.04-orange.svg)
 ![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen.svg)
-![Status: v0.2](https://img.shields.io/badge/status-v0.2-yellow.svg)
+![Status: v0.3](https://img.shields.io/badge/status-v0.3-yellow.svg)
 
 **English** | [العربية](README.ar.md)
 
@@ -31,6 +32,9 @@ reason to touch them. Whoever does is looking for a way in. Sarab then:
 2. **Makes an AI agent reveal itself**, often with its own model name and goal.
 3. **Isolates** the attacker within seconds and puts its address on a block list.
 4. **Tells you, in plain English and Arabic,** what happened and what to check first on your real systems.
+5. **Optional: fights AI with AI.** With an AI key, Sarab writes the fake file, config or shell answer the attacking
+   agent is hunting for, on the spot, seeded with secrets that betray it, and its AI analyst tells you in a few lines
+   whether it was an AI agent, what it wanted and what to do now. Without a key, the rules do everything above.
 
 ```bash
 git clone https://github.com/infosec4tc-hub/cs365-sarab.git && cd cs365-sarab
@@ -73,6 +77,31 @@ These agents have three weak spots, and Sarab is built around them:
 Fake weaknesses support all four: an "export" endpoint that appears to allow path traversal and a "ping" tool that
 appears to allow command injection. They only ever return invented data. Sarab never opens a file named by a
 visitor and never runs a command.
+
+## The AI layer (new in 0.3)
+
+Rules catch what someone thought of in advance. An attacking AI improvises, so Sarab can answer with an AI of its own.
+Add an API key (OpenRouter, or any OpenAI-compatible endpoint) in the dashboard **Settings** page or with
+`sudo sarab ai-key`, and three things switch on:
+
+| | What the AI does | Why it matters against AI attackers |
+|---|---|---|
+| **Bait on demand** | When an agent asks for a file Sarab has no page for (`/internal/vault.yaml`, `terraform.tfvars.bak`, `.kube/config`), the AI writes a believable one on the spot | Agents hunt for what *their* model guesses exists. Now it is always there, and it is a trap |
+| **Fake shell** | An attacker that logs in to Telnet with a stolen fake password gets a terminal that answers every command | The agent keeps "working" inside a machine that does not exist, and every command is recorded |
+| **AI analyst** | Each alert gets a verdict (AI agent, scanner, person) with confidence, its goal, and the one thing to do on your real systems, in English and Arabic | Shorter alerts with the right action, instead of a long list of signals |
+
+The AI writes placeholders where credentials belong, and Sarab fills them with the visitor's own **signed** fake secrets, so whatever the
+attacker takes away still betrays it when used, from any machine. The AI never decides who is isolated: the rules do,
+so a confused or manipulated model cannot release an attacker or block a friend. Attacker text is passed to the model
+as untrusted evidence, advice containing links or commands is dropped, and calls are capped per hour and per source
+to control cost. If the key is missing, the provider is down or the cap is reached, Sarab falls back to the rules
+without a gap. Details: [docs/ai.md](docs/ai.md).
+
+The dashboard (`http://127.0.0.1:8844` through an SSH tunnel) shows a live **threat radar**: every visitor is a contact,
+closer to the centre the more dangerous it is, likely AI agents pulse in purple, isolated ones are boxed, and a new
+alert sends a ring across the screen. The **Settings** page configures the tool before use: AI key (hidden, never shown
+again), model and AI features, Telegram, the firewall or SIEM address that receives every alert, isolation and the
+trusted addresses that must never be blocked.
 
 ## See it in one minute
 
@@ -144,7 +173,20 @@ attacker can avoid some of them, and Sarab says "likely", never "certain".
 
 ## What an alert looks like
 
-An example, shortened. The timings and the list depend on what the attacker did.
+From 0.3 alerts are short by default, so they read well on a phone. A real one from `sarab selftest --show-alert`:
+
+```text
+Sarab [CRITICAL] selftest · 127.0.0.13
+AI agent: high (100/100) · Tool seen: python-httpx · Says it runs on: demo-llm
+Seen: USED a fake password or key; tried to change an industrial controller; obeyed a hidden AI instruction (+15)
+After: Industrial and building controllers (OT) [YOU RUN THIS]; APIs
+Do now: No controller, HMI or cold-storage unit should be reachable from the internet.
+Isolated after 0.0s, until 16:36 UTC (fake doors only).
+Fake doors only; nothing real was touched.
+```
+
+With the AI layer on, an extra line gives the analyst's verdict and goal, and "Do now" becomes its advice. Set
+`[alerts] style = full` (or choose "Full detail" in Settings) for the long form, shortened here:
 
 ```text
 Sarab alert [CRITICAL] - sarab-01
@@ -253,6 +295,8 @@ docker compose up -d --build
 | `sarab report` | Plain-language summary of the last 24 hours (`--lang ar` for Arabic) |
 | `sarab tokens` | Show this install's base fake credentials |
 | `sarab check` | Validate the configuration file |
+| `sarab ai-key` | Save the AI key on the server, typed hidden (`--remove` to go back to rules only) |
+| `sarab ai-test` | Check that the AI provider answers |
 
 ## Where alerts and blocks go
 
@@ -287,12 +331,15 @@ A tool that invites attackers must be boring to attack.
 
 - Standard library only. No third-party packages to patch or to be poisoned.
 - Never opens a file named by a visitor, never runs a command, never connects out on a visitor's behalf. The fake
-  weaknesses return invented text.
+  weaknesses and the fake shell return invented text.
+- The AI layer is off until you add a key. When on, Sarab sends a short summary of what a visitor did (paths,
+  commands, signals) to the AI provider you chose, never your real data. The key is stored readable by the service
+  only, is never shown again or logged, and the model cannot isolate or release anyone.
 - Runs as an unprivileged user under a hardened systemd unit (read-only system, no new privileges, memory cap). The
   optional firewall step runs separately as root and only manages its own nftables table.
 - Typed passwords are masked before they are logged. Fake secrets are signed with a key kept in `/var/lib/sarab`.
 - The dashboard listens on `127.0.0.1` only and renders attacker-supplied text, including a self-reported model name,
-  as text, never as HTML.
+  as text, never as HTML. The Settings form checks a per-run token, the Host header (no DNS rebinding) and the Origin.
 - **Defence only.** Sarab never scans, probes or attacks a visitor. See [docs/legal-and-ethics.md](docs/legal-and-ethics.md).
 
 Run Sarab on its own small machine, never on a server that holds real data.
@@ -315,9 +362,13 @@ company behind **CS365 (CyberSecurity365)**, a security platform for small and m
 
 ## Status and testing
 
-Version 0.2. What has been checked:
+Version 0.3. What has been checked:
 
-- 31 automated tests on Python 3.9, 3.10, 3.11, 3.12 and 3.13, on Ubuntu 24.04. They start real doors and talk to
+- 41 automated tests, including the AI layer against a local fake AI provider (bait with signed secrets, fake shell,
+  analyst verdict, unsafe advice dropped, key never in logs or pages) and the Settings page protections.
+- Version 0.3 installed on an Ubuntu test server, the README steps followed, with the rules-only fallback, the short
+  Telegram alerts in English and Arabic, and the radar and Settings pages checked in a browser through an SSH tunnel.
+- Earlier: 31 automated tests on Python 3.9, 3.10, 3.11, 3.12 and 3.13, on Ubuntu 24.04. They start real doors and talk to
   them over the network, including a full demo run, isolation, the block list surviving a restart and the nftables
   rules.
 - `install.sh --firewall` on Ubuntu 24.04, followed by a simulated AI swarm against the installed copy, the block
@@ -330,7 +381,7 @@ What has **not** been checked yet, and where help is welcome:
 - Runs against real AI attack frameworks in an authorised lab. [docs/testing.md](docs/testing.md) explains how.
 - Ubuntu 22.04 and the Docker image, by hand. GitHub Actions is set up to run the tests on Ubuntu 22.04 and 24.04.
 - The new Wazuh rules (100905 to 100907) and the active-response guide on a live Wazuh manager.
-- The new dashboard tiles in a browser. Their data was checked, their look was not.
+- The AI layer with a live provider key against real AI attack frameworks.
 
 ## Roadmap
 
@@ -349,7 +400,8 @@ What has **not** been checked yet, and where help is welcome:
 | [Configuration](docs/configuration.md) | [Detection and scoring](docs/detection.md) |
 | [Architecture](docs/architecture.md) | [Integrations: Wazuh, webhook, Telegram](docs/integrations.md) |
 | [Legal and ethics](docs/legal-and-ethics.md) | [FAQ](docs/faq.md) |
-| [Sarab and CS365](docs/cs365.md) | [Changelog](CHANGELOG.md) |
+| [**The AI layer**](docs/ai.md) | [Sarab and CS365](docs/cs365.md) |
+| [Changelog](CHANGELOG.md) | |
 
 ## Contributing
 

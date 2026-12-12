@@ -1,6 +1,35 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 - 2026-12-12
+
+AI against AI. An optional AI layer, a radar dashboard with a Settings page, and short alerts. Still standard
+library only; without an AI key everything works on rules as before.
+
+- **AI layer** (`[ai]`, new `sarab/ai.py`), on OpenRouter or any OpenAI-compatible endpoint:
+  - *Bait on demand*: requests for sensitive-looking paths with no page get a believable file written by the model
+    for that path. New signal `ai_decoy`.
+  - *Fake shell*: a stolen fake password now "works" on the Telnet door and opens a fake terminal (AI answers, canned
+    answers without a key). Every command is recorded. New signal `fake_shell` (critical).
+  - *AI analyst*: verdict (AI agent, scanner, person), confidence, goal, summary and one action, in English and
+    Arabic, added to alerts, Telegram, `alerts.jsonl` (`type: ai_analysis`) and the dashboard.
+  - Safety rails: the model never decides isolation; attacker data is passed as untrusted evidence; credential
+    placeholders the model writes are filled with the visitor's signed fake secrets; advice with links or commands is dropped; hourly
+    caps per sensor and per source; cache; falls back to the rules on any failure. The key is never logged or shown.
+- **Short alerts** by default (`[alerts] style = short`, about seven lines). Telegram alerts from one address within
+  three seconds are merged into one message.
+- **Dashboard**: live threat radar (sweep, contacts by level, AI agents marked, isolation boxes, a ring on each new
+  alert), AI status, AI analyst column, and a **Settings** page for the AI key (write-only), model and features,
+  Telegram, firewall or SIEM webhook, isolation and trusted addresses. Saved to `/var/lib/sarab/settings.conf`
+  and applied at once. Protected by a per-run form token, Host and Origin checks; Host check on every route.
+- New signature group `ai_assistants`, signal `ua_ai_assistant`.
+- New commands `sarab ai-key` and `sarab ai-test`; `sarab check` shows the AI layer.
+- Diagram updated with the AI layer. New `docs/ai.md`.
+- 41 automated tests, up from 31, including the AI layer against a local fake provider.
+
+Upgrade note: `sudo bash install.sh` keeps your configuration. The AI layer stays off until you add a key.
+
+
+### Earlier, unreleased in 0.2
 
 - Documentation: "Where to deploy" section in the README with a placement diagram
   (`docs/assets/where-to-deploy.png`): DMZ sensor facing the internet, sensors inside important segments, and how

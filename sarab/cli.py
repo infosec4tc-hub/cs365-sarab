@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: LicenseRef-CS365-Sarab (PolyForm-Noncommercial-1.0.0 with additional permission, see LICENSE)
 # Copyright (C) 2026 InfoSec4TC FZE
-"""Command line: sarab run | selftest | demo | simulate | report | blocklist | tokens | check | version"""
+"""Command line: sarab run | selftest | demo | simulate | report | blocklist | tokens | check | ai-key | ai-test | version"""
 
 from __future__ import annotations
 
 import argparse
 import asyncio
 import collections
+import getpass
 import json
 import os
 import random
@@ -230,6 +231,12 @@ def cmd_check(args) -> int:
           f"per-visitor secrets {'on' if cfg.per_visitor_tokens else 'off'}; AI traps {'on' if cfg.lures else 'off'}; "
           f"fake weaknesses {'on' if cfg.decoy_vulnerabilities else 'off'}")
     print(f"  isolation:   {'at ' + cfg.quarantine_level + (', or high + likely AI' if cfg.quarantine_on_ai else '') + ' for ' + str(cfg.quarantine_minutes) + ' min' if cfg.quarantine else 'off'}; block list {cfg.blocklist_path}")
+    from .ai import AI
+    ai = AI(cfg).status()
+    print(f"  AI layer:    {cfg.ai_enabled}; model {cfg.ai_model}; key {'saved' if ai['key_present'] else 'not set (rules only)'}; "
+          f"cap {cfg.ai_max_calls_per_hour}/hour; alerts {cfg.alert_style}")
+    if cfg.overlay:
+        print(f"  dashboard settings: {cfg.overlay}")
     if not cfg.ignore_nets:
         print("  trust:       ignore_ips is empty. Add your own admin and office addresses so you never isolate yourself.")
     return 0
@@ -314,6 +321,60 @@ def cmd_firewall(args) -> int:
     return 0
 
 
+def cmd_ai_key(args) -> int:
+    """Save the AI provider key on this server. Read without echo; never printed or logged."""
+    from .ai import _KEY_OK
+    from .dashboard import write_secret
+    cfg = _load(args)
+    path = cfg.ai_key_path
+    if args.remove:
+        if os.path.isfile(path):
+            os.remove(path)
+            print("The saved AI key was removed. Sarab now works with rules only.")
+        else:
+            print("No AI key was saved.")
+        return 0
+    try:
+        key = getpass.getpass("Paste the OpenRouter API key (it will not show), then press Enter: ").strip()
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return 1
+    if not _KEY_OK.match(key):
+        print("That does not look like an API key. Nothing was saved.")
+        return 1
+    try:
+        write_secret(path, key)
+        if hasattr(os, "geteuid") and os.geteuid() == 0:
+            import pwd
+            try:
+                user = pwd.getpwnam("sarab")
+                os.chown(path, user.pw_uid, user.pw_gid)
+            except KeyError:
+                pass
+    except OSError as exc:
+        print(f"Could not save the key to {path}: {type(exc).__name__}. Run this as root or as the sarab user.")
+        return 1
+    print(f"Saved (readable by the service only). Sarab picks it up within seconds. Check it with: sarab ai-test")
+    return 0
+
+
+def cmd_ai_test(args) -> int:
+    from .ai import AI
+    cfg = _load(args)
+    ai = AI(cfg)
+    status = ai.status()
+    print(f"AI layer: {cfg.ai_enabled}; provider {cfg.ai_provider}; model {cfg.ai_model}; key {'saved' if status['key_present'] else 'missing'}")
+    if not status["key_present"]:
+        print("No key yet. Add it in the dashboard Settings page, or run: sarab ai-key")
+        return 1
+    answer = ai.chat("You are a connectivity check. Reply with the single word OK.", "Say OK.", "_test", 5)
+    if answer:
+        print("The AI answered. AI analysis, decoys and the fake shell are ready.")
+        return 0
+    print(f"The AI did not answer ({ai.last_error or 'no answer'}). Sarab keeps working with rules only.")
+    return 1
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="sarab", description=BANNER)
     parser.add_argument("-c", "--config", help="path to sarab.conf (default: /etc/sarab/sarab.conf, then ./sarab.conf)")
@@ -353,6 +414,10 @@ def main(argv=None) -> int:
     p.set_defaults(func=cmd_firewall)
     sub.add_parser("tokens", help="show this install's fake credentials").set_defaults(func=cmd_tokens)
     sub.add_parser("check", help="validate the configuration file").set_defaults(func=cmd_check)
+    p = sub.add_parser("ai-key", help="save the AI provider key on this server (typed hidden, stored for the service only)")
+    p.add_argument("--remove", action="store_true", help="delete the saved key and go back to rules only")
+    p.set_defaults(func=cmd_ai_key)
+    sub.add_parser("ai-test", help="check that the AI provider answers").set_defaults(func=cmd_ai_test)
     sub.add_parser("version", help="print the version").set_defaults(func=lambda a: print(__version__) or 0)
     args = parser.parse_args(argv)
     if not getattr(args, "func", None):

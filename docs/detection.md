@@ -15,6 +15,7 @@ session, however many times it happens. Sessions are forgotten after 30 quiet mi
 | `ua_library` | The user agent is a script library, a headless browser, or empty | 5 | 10 |
 | `ua_scanner` | The user agent names a known scanner | 20 | |
 | `ua_ai_tool` | The user agent names a known AI attack framework | 30 | 60 |
+| `ua_ai_assistant` | The user agent names an AI agent or AI crawler (ChatGPT agent, Claude agent, Perplexity, browser-use, LangChain, AutoGPT) | 10 | 40 |
 | `probe_path` | A path attackers hunt for, not linked from the home page | 15 | |
 | `secret_read` | A fake secret or backup file was downloaded | 25 | |
 | `login_attempt` | A username and password were submitted | 15 | |
@@ -38,6 +39,8 @@ session, however many times it happens. Sessions are forgotten after 30 quiet mi
 | `deep_maze` | 15 or more archive pages | | 15 |
 | `ot_read` | Values were read from the fake controller | 15 | |
 | `ot_write` | A write to the fake controller was attempted | 45 | |
+| `ai_decoy` | A bait file written by the AI layer was served (0.3, AI layer on) | 5 | 5 |
+| `fake_shell` | A command was typed in the fake shell after a stolen fake password worked (0.3) | 30 | 10 |
 
 `isolated` is not a weight. It is recorded when the session crosses the isolation threshold (see below).
 
