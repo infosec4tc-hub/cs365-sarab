@@ -7,6 +7,7 @@
 **Deception and automatic isolation for AI-driven attackers.**
 Fake doors that mislead autonomous attack agents, make them reveal themselves, and isolate them within seconds.
 Plain-language alerts in English and Arabic. One command on Ubuntu. No dependencies.
+Built for small, medium and large networks, in both IT and OT.
 
 [![License: source-available, noncommercial](https://img.shields.io/badge/license-source--available%20%7C%20noncommercial-blue.svg)](LICENSE)
 ![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)
