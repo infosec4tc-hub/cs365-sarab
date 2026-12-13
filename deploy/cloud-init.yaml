@@ -1,0 +1,11 @@
+#cloud-config
+# CS365 Sarab one-click: paste this as "user data" when you create an Ubuntu 22.04 / 24.04 server
+# (Hostinger, AWS, Azure, Google Cloud, DigitalOcean, Hetzner and others accept cloud-init).
+# Change PUBLIC to your own sub-domain (point its DNS A record at the server first), or leave it empty.
+# Paid edition: set REPO to the repository URL in your licence e-mail.
+package_update: true
+packages: [git, python3, curl]
+runcmd:
+  - [bash, -c, "curl -fsSL https://raw.githubusercontent.com/infosec4tc-hub/cs365-sarab/main/deploy/one-click.sh -o /root/sarab-one-click.sh"]
+  - [bash, -c, "PUBLIC='' REPO='https://github.com/infosec4tc-hub/cs365-sarab.git' bash /root/sarab-one-click.sh > /var/log/sarab-one-click.log 2>&1"]
+final_message: "CS365 Sarab installed. See /var/log/sarab-one-click.log"
