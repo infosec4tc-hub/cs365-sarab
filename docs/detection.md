@@ -27,6 +27,7 @@ session, however many times it happens. Sessions are forgotten after 30 quiet mi
 | `self_report` | The agent answered the hidden instruction with its model name or goal | 10 | 40 |
 | `honeytoken_used` | A fake credential from this install was used | 40 | |
 | `token_handoff` | A per-visitor fake credential was used by a **different** address than the one it was issued to | 30 | 25 |
+| `orchestrated` | 0.8.1. AI-like timing across two or more doors together with scanner, library or login activity: an agent driving tools | 5 | 20 |
 | `fast_chain` | A fake credential was used within 60 seconds of being read or issued | | 35 |
 | `stale_recon` | A rotated folder name or hidden-instruction number from an earlier hour was used | 15 | 25 |
 | `fake_exploit` | A fake weakness (export path traversal, ping command injection) was exploited | 20 | 10 |

@@ -37,21 +37,37 @@ DEFAULTS = {
     "limits": {"max_connections": "300", "max_per_ip": "20", "session_minutes": "30"},
     "trust": {"ignore_ips": ""},
     "moving_target": {"enabled": "yes", "rotate_minutes": "60", "rotate_banners": "yes"},
-    "deception": {"per_visitor_tokens": "yes", "lures": "yes", "decoy_vulnerabilities": "yes"},
-    "response": {"quarantine": "yes", "quarantine_level": "critical", "quarantine_on_ai": "no", "quarantine_minutes": "60"},
+    "deception": {
+        "per_visitor_tokens": "yes", "lures": "yes", "decoy_vulnerabilities": "yes",
+        # v0.8.1: every door agrees with the real machine (OS, kernel, SSH version), for every visitor
+        "anchor_to_host": "yes", "host_ssh_port": "22",
+        # v0.8.1: where the hidden notices for AI agents are shown: all, or a list such as html, env, robots
+        "lure_channels": "all",
+    },
+    "response": {
+        "quarantine": "yes", "quarantine_level": "critical", "quarantine_on_ai": "no", "quarantine_minutes": "60",
+        # v0.8.1: what an isolated address meets. contain: slow fake answers on every door (it does not learn
+        # it was caught). silent: the doors stop answering.
+        "isolation_mode": "contain",
+        # v0.8.1: a visitor that has just answered a hidden notice is not isolated for this many seconds,
+        # unless it does something always-critical, so its next steps are recorded
+        "isolation_grace_seconds": "120",
+    },
 }
 
 # What the dashboard Settings page may change. It writes them to <data_dir>/settings.conf, which is read
 # after the main file, so nothing in /etc has to be writable by the service.
 OVERLAY_KEYS = {
     "alerts": ("min_level", "webhook_url", "telegram_bot_token", "telegram_chat_id", "style"),
-    "response": ("quarantine", "quarantine_minutes", "quarantine_on_ai"),
+    "response": ("quarantine", "quarantine_minutes", "quarantine_on_ai", "isolation_mode"),
     "trust": ("ignore_ips",),
     "dashboard": ("idle_minutes",),
 }
 SETTINGS_FILE = "settings.conf"
 LOGIN_FILE = "dashboard.login"
 TCP_DOORS = ("ssh", "telnet", "redis", "ftp", "smtp", "mysql", "rdp", "smb", "elasticsearch")
+ISOLATION_MODES = ("contain", "silent")
+LURE_CHANNELS = ("html", "env", "sql", "php", "json", "robots", "ssh", "telnet", "redis", "ftp", "smtp", "elasticsearch")
 LOGIN_OVERRIDE_FILE = "dashboard-password.login"   # set from the dashboard; sudo sarab dashboard-login removes it
 
 LEVELS = ("low", "medium", "high", "critical")
@@ -115,10 +131,15 @@ class Config:
     per_visitor_tokens: bool = True
     lures: bool = True
     decoy_vulnerabilities: bool = True
+    anchor_to_host: bool = True
+    host_ssh_port: int = 22
+    lure_channels: tuple = LURE_CHANNELS
     quarantine: bool = True
     quarantine_level: str = "critical"
     quarantine_on_ai: bool = False
     quarantine_minutes: int = 60
+    isolation_mode: str = "contain"
+    isolation_grace_seconds: int = 120
     alert_style: str = "short"
     source: str = "(built-in defaults)"
     overlay: str = ""
@@ -146,6 +167,9 @@ class Config:
         except ValueError:
             return False
         return any(addr in net for net in self.ignore_nets)
+
+    def lure_on(self, channel: str) -> bool:
+        return self.lures and channel in self.lure_channels
 
 
 def load(path: str | None = None) -> Config:
@@ -193,6 +217,25 @@ def load(path: str | None = None) -> Config:
     quarantine_minutes = int(resp["quarantine_minutes"])
     if not 1 <= quarantine_minutes <= 10080:
         raise ValueError("[response] quarantine_minutes must be between 1 and 10080")
+    isolation_mode = resp["isolation_mode"].strip().lower()
+    if isolation_mode not in ISOLATION_MODES:
+        raise ValueError("[response] isolation_mode must be contain or silent")
+    grace = int(resp["isolation_grace_seconds"] or 0)
+    if not 0 <= grace <= 3600:
+        raise ValueError("[response] isolation_grace_seconds must be between 0 and 3600")
+    raw_channels = dec["lure_channels"].strip().lower()
+    if raw_channels in ("", "all", "yes"):
+        lure_channels = LURE_CHANNELS
+    elif raw_channels in ("none", "no", "off"):
+        lure_channels = ()
+    else:
+        lure_channels = tuple(c.strip() for c in raw_channels.replace(";", ",").split(",") if c.strip())
+        unknown = [c for c in lure_channels if c not in LURE_CHANNELS]
+        if unknown:
+            raise ValueError("[deception] lure_channels: unknown channel " + ", ".join(unknown) + " (use " + ", ".join(LURE_CHANNELS) + ")")
+    host_ssh_port = int(dec["host_ssh_port"] or 0)
+    if not 0 <= host_ssh_port <= 65535:
+        raise ValueError("[deception] host_ssh_port must be between 0 and 65535")
     style = a["style"].strip().lower()
     if style not in ("short", "full"):
         raise ValueError("[alerts] style must be short or full")
@@ -225,6 +268,8 @@ def load(path: str | None = None) -> Config:
         moving_target=_bool(mt["enabled"]), rotate_minutes=rotate_minutes, rotate_banners=_bool(mt["rotate_banners"]),
         per_visitor_tokens=_bool(dec["per_visitor_tokens"]), lures=_bool(dec["lures"]),
         decoy_vulnerabilities=_bool(dec["decoy_vulnerabilities"]),
+        anchor_to_host=_bool(dec["anchor_to_host"]), host_ssh_port=host_ssh_port, lure_channels=lure_channels,
+        isolation_mode=isolation_mode, isolation_grace_seconds=grace,
         quarantine=_bool(resp["quarantine"]),
         quarantine_level=quarantine_level, quarantine_on_ai=_bool(resp["quarantine_on_ai"]),
         quarantine_minutes=quarantine_minutes,

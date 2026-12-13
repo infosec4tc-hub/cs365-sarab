@@ -25,6 +25,8 @@ THREAT = {
     "token_handoff": 30, "stale_recon": 15, "agent_cadence": 5, "fake_exploit": 20, "self_report": 10,
     # v0.3: AI assistants and browsing agents, the fake shell
     "ua_ai_assistant": 10, "fake_shell": 30,
+    # v0.8.1: an agent driving tools across several doors
+    "orchestrated": 5,
 }
 # AI weights: how strongly does the signal suggest an LLM-driven agent rather than a person or a
 # classic scanner.
@@ -33,6 +35,7 @@ AI = {
     "fast_and_broad": 15, "ua_library": 10, "bait_followed": 10,
     "self_report": 40, "token_handoff": 25, "stale_recon": 25, "agent_cadence": 15, "fake_exploit": 10,
     "ua_ai_assistant": 40, "fake_shell": 10,
+    "orchestrated": 20,
 }
 ALWAYS_CRITICAL = ("honeytoken_used", "ot_write")
 LEVELS = ("low", "medium", "high", "critical")

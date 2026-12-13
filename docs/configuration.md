@@ -84,6 +84,9 @@ All `[alerts]` keys can be set in the Settings page.
 | `per_visitor_tokens` | `yes` | Every visitor gets its own signed fake passwords and keys. `no` serves the same base set to everyone |
 | `lures` | `yes` | Hidden notes for AI agents in pages, files, error messages and network greetings |
 | `decoy_vulnerabilities` | `yes` | Fake export and ping endpoints that appear vulnerable and return invented data |
+| `anchor_to_host` | `yes` | 0.8.1. Read the real operating system, kernel and SSH version line of this machine once at start, and show them on every door to every visitor. A scan of one IP address then never sees two OpenSSH patch levels or two operating systems. Turn off when Sarab has an address of its own |
+| `host_ssh_port` | `22` | 0.8.1. Port of the real SSH server, read on 127.0.0.1 (version line only, no login). `0` skips it |
+| `lure_channels` | `all` | 0.8.1. Where the hidden notes for AI agents appear: `all`, `none`, or a list of `html, env, sql, php, json, robots, ssh, telnet, redis, ftp, smtp, elasticsearch`. Each visitor gets its own number in each note, and the event log records which numbers it was shown (`tickets_shown`) |
 
 ## `[response]`
 
@@ -93,6 +96,8 @@ All `[alerts]` keys can be set in the Settings page.
 | `quarantine_level` | `critical` | Level that triggers isolation: `low`, `medium`, `high`, `critical` |
 | `quarantine_on_ai` | `no` | `yes` also isolates at level `high` when the AI likelihood is `high`. Off by default, so an AI agent stays in the fake doors, wasting its time, until it reaches `critical`. Switch in Settings |
 | `quarantine_minutes` | `60` | How long isolation lasts, 1 to 10080 |
+| `isolation_mode` | `contain` | 0.8.1. What an isolated address meets on the other doors. `contain`: they keep answering, slower, so it does not learn it was caught and its steps are still recorded. `silent`: they open and say nothing (the behaviour before 0.8.1). Choice in Settings |
+| `isolation_grace_seconds` | `120` | 0.8.1. A visitor that has just answered a hidden note is not isolated for this many seconds, or until it has walked three steps of the fake archive, unless it uses a fake password or types in the fake shell. `0` turns it off |
 
 Isolation only changes what Sarab's own doors answer, and it is kept in memory: a restart releases everyone. Fill in
 `[trust] ignore_ips` before you go live.

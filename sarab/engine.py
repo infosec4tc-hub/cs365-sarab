@@ -12,6 +12,7 @@ import time
 from datetime import datetime, timezone
 
 from . import fingerprint as fp
+from . import hostfacts
 from . import i18n
 from .advice import Families
 from .alerts import Notifier
@@ -24,8 +25,10 @@ _CTRL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 RANK = {name: i for i, name in enumerate(fp.LEVELS)}
 AI_RANK = {"low": 0, "medium": 1, "high": 2}
 HEADLINES = ("honeytoken_used", "prompt_canary", "token_handoff", "isolated", "fake_shell")
+# v0.8.1: signals that isolate at once, even inside the grace period after an agent answered a notice
+ALWAYS_CRITICAL = ("honeytoken_used", "fake_shell")
 TRAIL_KEYS = ("method", "path", "query", "user_agent", "command", "username", "payloads", "requested_file", "client_version",
-              "honeytokens", "agent_model", "agent_goal", "tool")
+              "honeytokens", "agent_model", "agent_goal", "tool", "ticket", "session_id", "tickets_shown")
 
 
 def clean(value, limit: int = 512):
@@ -66,6 +69,7 @@ class Session:
         self.declared: dict[str, str] = {}
         self.handed_from: set[str] = set()
         self.lure_channels: set[str] = set()
+        self.canary_at = 0.0                   # v0.8.1: when it answered a hidden notice (grace period)
         self.cadence: str | None = None
         self.isolated_at = 0.0
         self.isolated_after = 0
@@ -89,7 +93,11 @@ class Engine:
         os.makedirs(cfg.log_dir, exist_ok=True)
         self.tokens = Honeytokens(cfg.data_dir)
         self.mirage = Mirage(self.tokens["mint_key"], cfg.moving_target, cfg.rotate_minutes, cfg.rotate_banners, cfg.server_header)
-        self.personas = Personas(cfg.brand)
+        # v0.8.1: read the real machine once, so every door agrees with it (finding B3)
+        self.host = hostfacts.read(cfg.host_ssh_port) if cfg.anchor_to_host else hostfacts.HostFacts()
+        if self.host.ssh_banner:
+            self.mirage.anchor_ssh = self.host.ssh_banner
+        self.personas = Personas(cfg.brand, anchor=self.host if self.host else None)
         self.quarantine: dict[str, dict] = {}
         self.signatures = fp.Signatures()
         self.families = Families()
@@ -132,6 +140,9 @@ class Engine:
             session.tools.add(detail["tool"])
         if session.handed_from:
             detail.setdefault("handed_from", sorted(session.handed_from))
+        shown = self.mirage.pop_shown(ip)
+        if shown:   # v0.8.1 (B6): which hidden-notice numbers this visitor was shown, to measure the lures
+            detail["tickets_shown"] = shown
 
         if "secret_read" in new and detail.get("leaks_token"):
             session.leak_ts = ts
@@ -152,6 +163,8 @@ class Engine:
                 session.handed_from.add(giver)
             if given_at and 0 <= ts - given_at <= 60:
                 new.add("fast_chain")
+        if "prompt_canary" in new and not session.canary_at:
+            session.canary_at = ts
         if detail.get("lure_channel"):
             session.lure_channels.add(detail["lure_channel"])
         for key in ("model", "goal"):
@@ -172,6 +185,12 @@ class Engine:
             new.add("fast")
         if len(session.doors) >= 4:
             new.add("broad")
+        # v0.8.1 (B4): an agent driving tools. Machine timing, several protocol doors and tool-like requests
+        # together are what an AI agent running scanners looks like; one of them alone is not.
+        if (("agent_cadence" in new or "agent_cadence" in session.signals)
+                and len({d.split(":")[0] for d in session.door_names}) >= 2
+                and any(n in new or n in session.signals for n in ("ua_scanner", "ua_library", "login_attempt"))):
+            new.add("orchestrated")
 
         fresh = sorted(name for name in new if name not in session.signals)
         for name in fresh:
@@ -322,6 +341,12 @@ class Engine:
     def _should_isolate(self, session: Session) -> bool:
         cfg = self.cfg
         if not cfg.quarantine:
+            return False
+        if (session.canary_at and cfg.isolation_grace_seconds and session.maze_depth < 3
+                and session.last - session.canary_at < cfg.isolation_grace_seconds
+                and not any(n in session.signals for n in ALWAYS_CRITICAL)):
+            # v0.8.1 (B1): it has just answered a hidden notice. Let it take the next steps it was told to
+            # take, so they are recorded, instead of cutting it off one second later.
             return False
         if RANK[session.level] >= RANK[cfg.quarantine_level]:
             return True

@@ -28,6 +28,8 @@ SIGNALS = {
     "ot_write": ("Tried to change settings on a fake industrial controller.", "حاول تغيير إعدادات متحكم صناعي وهمي."),
     "token_handoff": ("Used a fake secret that Sarab had given to a DIFFERENT address: the attack runs from several machines.",
                       "استخدم سراً وهمياً أعطاه سراب لعنوان آخر: الهجوم يُدار من عدة أجهزة."),
+    "orchestrated": ("Ran tools against several doors with an AI model's rhythm: an agent driving scanners.",
+                     "شغّل أدوات على عدة أبواب بإيقاع نموذج ذكاء اصطناعي: وكيل يقود أدوات الفحص."),
     "stale_recon": ("Came back with an old folder or code that has since changed: it is working from saved notes.",
                     "عاد بمجلد أو رقم قديم تغيّر منذ ذلك الحين: إنه يعمل من ملاحظات محفوظة."),
     "agent_cadence": ("Paced its requests like an AI model: think, act, think, act.",
@@ -66,6 +68,7 @@ SHORT = {
     "ot_read": ("read an industrial controller", "قرأ متحكماً صناعياً"),
     "ot_write": ("tried to change an industrial controller", "حاول تغيير متحكم صناعي"),
     "token_handoff": ("secret passed to another machine", "انتقل السر إلى جهاز آخر"),
+    "orchestrated": ("agent driving tools", "وكيل يقود الأدوات"),
     "stale_recon": ("acted on old saved notes", "عمل من ملاحظات قديمة"),
     "agent_cadence": ("think-act rhythm of an AI", "إيقاع تفكير ثم تنفيذ كالذكاء الاصطناعي"),
     "fake_exploit": ("exploited a fake weakness", "استغل ثغرة وهمية"),
@@ -77,7 +80,7 @@ SHORT = {
 SHORT_ORDER = (
     "honeytoken_used", "token_handoff", "fake_shell", "ot_write", "prompt_canary", "self_report", "fast_chain",
     "fake_exploit", "stale_recon", "ua_ai_tool", "ua_ai_assistant", "secret_read", "attack_payload", "adaptive",
-    "agent_cadence", "brute_force", "bait_followed", "robots_trap", "ot_read", "deep_maze", "ua_scanner", "probe_path",
+    "orchestrated", "agent_cadence", "brute_force", "bait_followed", "robots_trap", "ot_read", "deep_maze", "ua_scanner", "probe_path",
     "login_attempt", "fast", "broad", "maze", "ua_library", "touched",
 )
 

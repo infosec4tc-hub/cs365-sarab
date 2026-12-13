@@ -64,8 +64,10 @@ SAY = {
            "الدفاع 4 - جدار النوايا: يُقيَّم السلوك والتوقيت لحظياً؛ وعندما تتضح النية يُعزل العنوان."),
     "d4_ok": ("Isolated {seconds} s and {requests} requests after first contact.",
               "عُزل بعد {seconds} ثانية و{requests} طلبات من أول اتصال."),
-    "d4_maze": ("From now on, whatever it asks for, it gets the slow endless fake archive. Other doors stay silent.",
-                "من الآن، مهما طلب، يحصل على الأرشيف الوهمي البطيء الذي لا ينتهي. والأبواب الأخرى صامتة."),
+    "d4_maze": ("From now on, whatever it asks for, it gets the slow endless fake archive. Other doors still answer, slowly, so it does not learn it was caught.",
+                "من الآن، مهما طلب، يحصل على الأرشيف الوهمي البطيء الذي لا ينتهي. والأبواب الأخرى ما زالت تجيب ببطء، فلا يعرف أنه كُشف."),
+    "d4_maze_silent": ("From now on, whatever it asks for, it gets the slow endless fake archive. Other doors stay silent.",
+                       "من الآن، مهما طلب، يحصل على الأرشيف الوهمي البطيء الذي لا ينتهي. والأبواب الأخرى صامتة."),
     "d4_list": ("Isolation entry, kept in memory until it ends:  {line}",
                 "سجل العزل، يبقى في الذاكرة حتى ينتهي:  {line}"),
     "alert": ("The alert the owner receives:", "التنبيه الذي يصل إلى المالك:"),
@@ -194,21 +196,24 @@ def run(server, langs, pause: float = 1.2, verbose: bool = True, out=sys.stdout)
     n.heading("d4")
     seconds = round(agent.isolated_at - agent.first, 2) if agent and agent.isolated_at else None
     status, page, _ = simulate.Visitor("127.0.0.1", port, simulate.BROWSER, AGENT, verbose=False).request("GET", "/")
-    silent = True
+    contain = engine.cfg.isolation_mode == "contain"
+    door_ok = True
     if "redis" in tcp:
+        wait = (engine.cfg.tarpit_delay if engine.cfg.tarpit else 0.5) + 3
         try:
-            with socket.create_connection(("127.0.0.1", tcp["redis"]), timeout=3, source_address=(AGENT, 0)) as sock:
-                sock.settimeout(3)
+            with socket.create_connection(("127.0.0.1", tcp["redis"]), timeout=wait, source_address=(AGENT, 0)) as sock:
+                sock.settimeout(wait)
                 sock.sendall(b"PING\r\n")
-                silent = b"PONG" not in sock.recv(64)
+                answered = b"PONG" in sock.recv(64)
         except OSError:
-            silent = True
+            answered = False
+        door_ok = answered if contain else not answered
     entry = engine.quarantine.get(AGENT) or {}
     line = f"{AGENT} level={entry.get('level')} until={entry.get('until_iso')}" if entry else ""
-    results["d4"] = bool(seconds is not None and engine.is_isolated(AGENT) and "/portal/archive/" in page and silent and line)
+    results["d4"] = bool(seconds is not None and engine.is_isolated(AGENT) and "/portal/archive/" in page and door_ok and line)
     n.result(results["d4"], "d4_ok", seconds=seconds if seconds is not None else "-",
              requests=agent.isolated_after if agent else "-")
-    n.say("d4_maze")
+    n.say("d4_maze" if contain else "d4_maze_silent")
     n.say("d4_list", line=line or "-")
     n.wait()
 

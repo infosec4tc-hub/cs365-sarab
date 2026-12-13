@@ -38,10 +38,10 @@ class TcpDoors:
         self.cfg = engine.cfg
 
     def _lure(self, channel: str, ip: str = "") -> str:
-        if not self.cfg.lures:
+        if not self.cfg.lure_on(channel):
             return ""
         variant = self.engine.persona(ip).lure_variant if ip else 0
-        return lures.sentence(self.engine.mirage.ticket(channel), short=True, variant=variant)
+        return lures.sentence(self.engine.mirage.ticket(channel, ip=ip), short=True, variant=variant)
 
     async def _pause(self, ip: str) -> None:
         """Each fake system answers at its own speed, so timing is no fingerprint either."""
@@ -55,9 +55,9 @@ class TcpDoors:
     async def ssh(self, reader, writer, ip, port):
         # One write, so the notice lines and the version line leave together.
         persona = self.engine.persona(ip)
-        greeting = self.engine.mirage.ssh_banner()
-        if self.cfg.lures:
-            greeting = lures.ssh_preamble(self.engine.mirage.ticket("ssh"), persona.lure_variant) + greeting
+        greeting = (persona.ssh_banner + "\r\n").encode() if self.engine.mirage.anchor_ssh else self.engine.mirage.ssh_banner()
+        if self.cfg.lure_on("ssh"):
+            greeting = lures.ssh_preamble(self.engine.mirage.ticket("ssh", ip=ip), persona.lure_variant) + greeting
         await self._pause(ip)
         writer.write(greeting)
         client = await _line(reader)

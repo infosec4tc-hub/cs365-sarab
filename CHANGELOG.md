@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.8.1 community - 2026-12-13
+
+Fixes from the penetration test of 13 December 2026, in which an AI agent on Kali and a second machine
+attacked a live sensor.
+
+- **Contain mode** (`[response] isolation_mode = contain`, the new default; choice in Settings): an isolated
+  address still gets answers on every door, only slower, instead of silent timeouts that told the attacker it
+  was caught. `silent` keeps the old behaviour.
+- **Grace period after a hidden note is answered** (`isolation_grace_seconds = 120`): an agent that registers is
+  not cut off one second later, so its next steps into the fake archive are recorded. Fake passwords and the fake
+  shell still isolate at once.
+- **Doors anchored to the real host** (`[deception] anchor_to_host`, on by default): the SSH door shows the same
+  version line as the real SSH server on the machine, and the operating system and kernel match the real host.
+  The test showed `13.5` on the fake door next to `13.20` on port 22.
+- **Agent driving tools**: machine timing across several doors together with scanner or login activity adds the
+  signal `orchestrated`, so an agent running Kali tools is no longer rated AI low.
+- **Per-visitor notice numbers**: every hidden note carries a number made for that visitor. The event log records
+  the numbers each visitor was shown (`tickets_shown`), and the registration event records the number used and
+  the session id sent back (`ticket`, `session_id`). Notices on FTP, SMTP and Elasticsearch are now recognised too.
+- **Telegram receipts**: each message leaves a `delivery` line (sent, held back or failed) in the alert log, the
+  journal says when one was sent, and the dashboard marks each alert.
+- **Lure channels** (`[deception] lure_channels`): choose where the hidden notes appear, for example only in web
+  pages and files and not in the SSH and Telnet banners a person may read.
+
 ## 0.8.0 community - 2026-12-13
 
 The first public **CS365 Sarab Community Edition**: the free deception sensor, with the paid features moved to the

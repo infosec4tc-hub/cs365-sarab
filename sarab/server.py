@@ -43,8 +43,14 @@ class Server:
             self._open += 1
             self._per_ip[ip] += 1
             try:
-                if not over and limited and name not in ("http", "https") and self.engine.is_isolated(ip):
-                    # Isolated visitors get silence on every other door: the connection opens and nothing answers.
+                isolated = not over and limited and name not in ("http", "https") and self.engine.is_isolated(ip)
+                if isolated and self.cfg.isolation_mode == "contain":
+                    # v0.8.1 (B1): contained, not cut off. The door still answers, only slower, so the visitor
+                    # does not learn it was caught and every further step is still recorded.
+                    await asyncio.sleep(self.cfg.tarpit_delay if self.cfg.tarpit else 0.5)
+                    await asyncio.wait_for(handler(reader, writer, ip, sock[1]), CONNECTION_SECONDS)
+                elif isolated:
+                    # silent: the connection opens and nothing answers.
                     self.engine.record(ip, name, sock[1], "connect", isolated=True)
                     await asyncio.sleep(min(20.0, self.cfg.tarpit_delay * 4) if self.cfg.tarpit else 0.2)
                 elif not over:

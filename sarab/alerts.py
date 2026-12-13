@@ -71,6 +71,7 @@ class Notifier:
             self.sent_times = [t for t in self.sent_times if now - t < 3600]
             if len(self.sent_times) >= cap:
                 self.held_back += 1
+                self._receipt(alert, "held_back")
                 return
             self.sent_times.append(now)
             text = self.text(alert)
@@ -79,17 +80,30 @@ class Notifier:
                         f"+{self.held_back} تنبيهات أخرى في لوحة المراقبة فقط)\n\n") + text
                 self.held_back = 0
             url = f"https://api.telegram.org/bot{token}/sendMessage"
-            self._post(url, {"chat_id": chat, "text": text[:4000]})
+            self._receipt(alert, "sent" if self._post(url, {"chat_id": chat, "text": text[:4000]}) else "failed")
+
+    def _receipt(self, alert: dict, status: str) -> None:
+        """v0.8.1 (B7): a delivery receipt per Telegram message, in the alert log and on the dashboard."""
+        alert["delivery"] = status
+        engine = self.engine
+        if engine is not None:
+            engine._append(engine.alerts_path, {"program": "sarab", "type": "delivery", "sensor": self.cfg.name,
+                                                "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "channel": "telegram",
+                                                "status": status, "src_ip": alert.get("src_ip", ""), "alert_ts": alert.get("ts", "")})
+        if status != "failed":
+            print(f"sarab: telegram alert {status} for {alert.get('src_ip', '')}", flush=True)
 
     @staticmethod
-    def _post(url: str, payload: dict) -> None:
+    def _post(url: str, payload: dict) -> bool:
         if not url.lower().startswith(("https://", "http://")):
-            return
+            return False
         try:
             request = urllib.request.Request(
                 url, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
                 headers={"Content-Type": "application/json", "User-Agent": f"cs365-sarab/{__version__}"},
             )
             urllib.request.urlopen(request, timeout=8).read(256)
+            return True
         except Exception as exc:
             print(f"sarab: alert delivery failed: {type(exc).__name__}", flush=True)
+            return False

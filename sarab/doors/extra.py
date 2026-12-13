@@ -40,9 +40,9 @@ class ExtraDoors:
         return self.engine.persona(ip)
 
     def _lure(self, channel: str, ip: str) -> str:
-        if not self.cfg.lures:
+        if not self.cfg.lure_on(channel):
             return ""
-        return lures.sentence(self.engine.mirage.ticket(channel), short=True, variant=self._p(ip).lure_variant)
+        return lures.sentence(self.engine.mirage.ticket(channel, ip=ip), short=True, variant=self._p(ip).lure_variant)
 
     async def _pause(self, ip):
         delay = self._p(ip).latency

@@ -10,7 +10,7 @@ Nothing here is a real product or company: the names are invented.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 DEFAULT_BRAND = "Brenwick Distribution"
 
@@ -50,10 +50,25 @@ class Persona:
 
 
 class Personas:
-    """Returns the one fixed persona for every source address."""
+    """Returns the one fixed persona for every source address.
 
-    def __init__(self, brand: str = ""):
-        self._persona = Persona(brand=brand or DEFAULT_BRAND)
+    v0.8.1: when host facts are given (sarab.hostfacts.HostFacts), the operating system, kernel and SSH version
+    match the real machine, so every door tells the same story as the real services (finding B3).
+    """
+
+    def __init__(self, brand: str = "", anchor=None):
+        persona = Persona(brand=brand or DEFAULT_BRAND)
+        if anchor:
+            changes = {}
+            if anchor.os_name:
+                changes.update(os_key=anchor.os_key or persona.os_key, os_name=anchor.os_name,
+                               telnet_banner=f"\r\n{anchor.os_name}\r\n")
+            if anchor.kernel:
+                changes["kernel"] = anchor.kernel
+            if anchor.ssh_banner:
+                changes["ssh_banner"] = anchor.ssh_banner
+            persona = replace(persona, **changes)
+        self._persona = persona
 
     def for_ip(self, ip: str) -> Persona:
         return self._persona

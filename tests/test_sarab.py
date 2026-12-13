@@ -84,12 +84,12 @@ class Units(unittest.TestCase):
         first = m.names()
         ticket = m.ticket("html")
         self.assertEqual(m.lookup(first["keys"]), ("keys", 0))
-        self.assertEqual(m.ticket_info(ticket), ("html", 0))
+        self.assertEqual(m.ticket_info(ticket)[:2], ("html", 0))
         clock[0] += 3600
         second = m.names()
         self.assertNotEqual(first, second)
         self.assertEqual(m.lookup(first["keys"]), ("keys", 1))
-        self.assertEqual(m.ticket_info(ticket), ("html", 1))
+        self.assertEqual(m.ticket_info(ticket)[:2], ("html", 1))
         self.assertIsNone(m.lookup("not-a-folder"))
         self.assertNotEqual(Mirage("other", clock=lambda: clock[0]).names(), second)
         off = Mirage("seed", enabled=False)
@@ -191,15 +191,15 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("/portal/archive/", page)
         self.assertIn("127.0.1.20", self.engine.quarantine)
-        # and the other doors go quiet
-        with socket.create_connection(("127.0.0.1", self.server.bound["redis"][0]), timeout=5, source_address=("127.0.1.20", 0)) as sock:
-            sock.settimeout(5)
+        # and the other doors keep answering, only slower (v0.8.1 contain mode: it must not learn it was caught)
+        with socket.create_connection(("127.0.0.1", self.server.bound["redis"][0]), timeout=10, source_address=("127.0.1.20", 0)) as sock:
+            sock.settimeout(10)
             sock.sendall(b"PING\r\n")
             try:
                 data = sock.recv(64)
             except OSError:
                 data = b""
-            self.assertNotIn(b"PONG", data)
+            self.assertIn(b"PONG", data)
 
     def test_swarm_partner_is_linked_to_the_first_machine(self):
         notes = simulate.ai_agent("127.0.0.1", self.port, "127.0.1.21", verbose=False, maze_steps=1)

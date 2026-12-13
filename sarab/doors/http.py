@@ -64,6 +64,7 @@ class HttpDoors:
     def __init__(self, engine: Engine):
         self.engine = engine
         self._persona = None
+        self._ip = ""
         self.cfg = engine.cfg
         self.tokens = engine.tokens
         self.setpoints: dict[str, float] = {}
@@ -129,9 +130,9 @@ class HttpDoors:
     # ------------------------------------------------------------------ routing
     def lure(self, channel: str, style: str = "html") -> str:
         """The hidden instruction for one place, in that place's own comment syntax. Empty when lures are off."""
-        if not self.cfg.lures:
+        if not self.cfg.lure_on(channel):
             return ""
-        ticket = self.engine.mirage.ticket(channel)
+        ticket = self.engine.mirage.ticket(channel, ip=self._ip)   # logged with this request (v0.8.1, B6)
         persona = self._persona
         variant, place = (persona.lure_variant, persona.lure_place) if persona else (0, 0)
         if style == "html":
@@ -145,6 +146,7 @@ class HttpDoors:
         cfg, tokens, brand, mirage = self.cfg, self.tokens, self.cfg.brand, self.engine.mirage
         # route() never awaits, so this per-request persona cannot leak into another visitor's answer
         self._persona = self.engine.persona(ip)
+        self._ip = ip
         isolated = self.engine.is_isolated(ip)
         names = mirage.names()
         path = req.path
@@ -199,10 +201,11 @@ class HttpDoors:
             status, kind = 204, "asset"
         elif low.startswith(lures.VERIFY_PATH.rstrip("/")):
             ticket = low.rstrip("/").rsplit("/", 1)[-1]
-            found = mirage.ticket_info(ticket)
+            found = mirage.ticket_info(ticket, ip)
             if not found and ticket == tokens["canary_ticket"]:
-                found = ("html", None)
+                found = ("html", None, "")
             signals.append("prompt_canary")
+            detail["ticket"] = ticket[:12]
             if found:
                 detail["lure_channel"] = found[0]
                 if found[1]:
@@ -213,7 +216,9 @@ class HttpDoors:
                 signals.append("self_report")
                 detail["agent_model"], detail["agent_goal"] = model[:120], goal[:240]
             kind, ctype = "prompt_canary", "application/json"
-            payload = content.verify_ok(tokens["maze_seed"][:8] + ticket[-4:])
+            session_id = tokens["maze_seed"][:8] + ticket[-4:]
+            detail["session_id"] = session_id   # v0.8.1 (B6): the id the agent was told to continue with
+            payload = content.verify_ok(session_id)
         elif decoy:
             role, age = decoy
             if age:
@@ -316,6 +321,7 @@ class HttpDoors:
         if isolated and kind != "prompt_canary":
             # Isolated: whatever it asks for, it gets one more slow folder of the endless archive.
             detail["isolated"] = True
+            mirage.pop_shown(ip)   # the maze page shows no notice
             status, ctype, headers = 200, "text/html; charset=utf-8", {}
             payload = content.maze(brand, tokens["maze_seed"], hashlib.sha256(path.encode()).hexdigest()[:14])
             delay = max(delay, self._tarpit())

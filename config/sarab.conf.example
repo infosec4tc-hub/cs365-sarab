@@ -75,16 +75,32 @@ per_visitor_tokens = yes
 lures = yes
 # Fake weaknesses that "work" (file export, ping tool). They only ever return invented data.
 decoy_vulnerabilities = yes
+# v0.8.1: every door agrees with the real machine on the same address. Sarab reads the real operating
+# system, kernel and the version line of the real SSH server (port host_ssh_port on 127.0.0.1) once at
+# start and shows them on every door, so a scan never sees two OpenSSH patch levels on one IP.
+anchor_to_host = yes
+host_ssh_port = 22
+# v0.8.1: where the hidden notes for AI agents appear: all, none, or a list of
+# html, env, sql, php, json, robots, ssh, telnet, redis, ftp, smtp, elasticsearch.
+# Example: html, env, robots, json keeps them out of the SSH and Telnet banners, where a person may read them.
+lure_channels = all
 
 [response]
 # Intent firewall: once a visitor reaches this level, it is isolated. From then on it only gets the
-# slow fake archive on the web doors and the other doors go silent. The list is kept in memory.
+# slow fake archive on the web doors. The list is kept in memory.
 quarantine = yes
 quarantine_level = critical
 # Also isolate at level high when the visitor is very likely an AI agent. Off by default: the agent then
 # stays in the fake doors, wasting its time, until it reaches the level above. Also a switch in Settings.
 quarantine_on_ai = no
 quarantine_minutes = 60
+# v0.8.1: what an isolated address meets on the other doors. Also a choice in Settings.
+#   contain  the doors keep answering, slower. It does not learn it was caught, and every step is recorded.
+#   silent   the doors open and say nothing.
+isolation_mode = contain
+# v0.8.1: a visitor that has just answered a hidden note is not isolated for this many seconds (unless it
+# uses a fake password or types in the fake shell), so its next steps are recorded. 0 turns this off.
+isolation_grace_seconds = 120
 
 [dashboard]
 # The dashboard listens on this server only. To open it on the internet, answer yes to the installer's

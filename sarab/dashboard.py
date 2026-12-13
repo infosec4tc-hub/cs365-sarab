@@ -211,7 +211,7 @@ const alerts=$("alerts");alerts.replaceChildren();if(!state.alerts.length){const
 const firstNotes=seenNotes===null;if(firstNotes)seenNotes=new Set();
 for(const a of state.alerts.slice(0,25)){const key=a.ts+"|"+a.src_ip+"|"+a.level;const dv=el("div",null,"note"+(picked===a.src_ip?" on":""));dv.style.borderInlineStartColor="var(--"+a.level+")";
 if(!firstNotes&&!seenNotes.has(key))dv.classList.add("fresh");seenNotes.add(key);
-const top=el("div",null,"head");const lft=el("span");lft.appendChild(pill(a.level));lft.appendChild(el("b"," "+a.src_ip));if(isTest(a.src_ip))lft.appendChild(el("span",t.test,"pill testp"));top.appendChild(lft);top.appendChild(el("span",String(a.ts||"").slice(11,19),"mut"));dv.appendChild(top);
+const top=el("div",null,"head");const lft=el("span");lft.appendChild(pill(a.level));lft.appendChild(el("b"," "+a.src_ip));if(isTest(a.src_ip))lft.appendChild(el("span",t.test,"pill testp"));if(a.delivery)lft.appendChild(el("span",{sent:"Telegram ✓",held_back:"Telegram: held back",failed:"Telegram ✗"}[a.delivery]||"","pill"));top.appendChild(lft);top.appendChild(el("span",String(a.ts||"").slice(11,19),"mut"));dv.appendChild(top);
 dv.appendChild(el("pre",(a.text||{})[lang]||(a.text||{}).en||""));dv.onclick=()=>{picked=a.src_ip;showTrack();render();if(still)draw(performance.now())};alerts.appendChild(dv)}
 const v=$("visitors");v.replaceChildren(row([t.ip,t.level,t.aiL,t.model,t.tools,t.looking,t.count,t.last],true));
 for(const s of state.sessions.slice(0,40)){const fam=Object.keys(s.families).map(k=>(state.families[k]||{})[lang]||k).join("، ");const lv=el("span");lv.appendChild(pill(s.level));if(s.isolated)lv.appendChild(el("span"," "+t.isolated,"pill critical"));
@@ -260,6 +260,11 @@ LABELS = {
     "webhook_help": ("For example https://hooks.example.com/sarab. Leave empty for none.", "مثل https://hooks.example.com/sarab. اتركه فارغاً لعدم الإرسال."),
     "response": ("Isolation", "العزل"),
     "quarantine": ("Isolate attackers automatically", "اعزل المهاجمين تلقائياً"),
+    "contain": ("contain: keep answering, slower (recommended)", "contain: استمر في الرد ببطء (موصى به)"),
+    "silent": ("silent: doors say nothing", "silent: لا ترد الأبواب"),
+    "iso_mode": ("What an isolated attacker meets", "ما يواجهه المهاجم المعزول"),
+    "iso_mode_help": ("contain: the doors keep answering, slower, so it does not learn it was caught (recommended). silent: the doors say nothing.",
+                      "contain: تستمر الأبواب في الرد ببطء فلا يعرف أنه كُشف (موصى به). silent: لا ترد الأبواب."),
     "q_ai": ("Isolate likely AI agents early, from high level (off: they stay in the fake doors, wasting time, until critical)",
              "اعزل وكلاء الذكاء الاصطناعي المحتملين مبكراً، من المستوى المرتفع (عند الإيقاف: يبقون في الأبواب الوهمية يضيعون وقتهم حتى المستوى الحرج)"),
     "q_min": ("Isolation time in minutes", "مدة العزل بالدقائق"),
@@ -585,6 +590,7 @@ class Dashboard:
 </fieldset>
 <fieldset><legend>{L('response')}</legend>
 {chk('quarantine', cfg.quarantine, 'quarantine')}{chk('quarantine_on_ai', cfg.quarantine_on_ai, 'q_ai')}
+<label for="isolation_mode">{L('iso_mode')}</label>{sel('isolation_mode', cfg.isolation_mode, config_mod.ISOLATION_MODES)}<small>{L('iso_mode_help')}</small>
 <label for="qmin">{L('q_min')}</label><input type="number" id="qmin" name="quarantine_minutes" min="1" max="10080" value="{cfg.quarantine_minutes}">
 <label for="idle">{L('idle')}</label><input type="number" id="idle" name="idle_minutes" min="5" max="720" value="{cfg.dashboard_idle_minutes}"><small>{L('idle_help')}</small>
 <label for="trusted">{L('trusted')}</label><input type="text" id="trusted" name="ignore_ips" value="{e(trusted)}" spellcheck="false"><small>{L('trusted_help')}</small>
@@ -624,6 +630,8 @@ class Dashboard:
 
         overlay["response"]["quarantine"], hot["quarantine"] = ("yes" if yes("quarantine") else "no"), yes("quarantine")
         overlay["response"]["quarantine_on_ai"], hot["quarantine_on_ai"] = ("yes" if yes("quarantine_on_ai") else "no"), yes("quarantine_on_ai")
+        if form.get("isolation_mode") in config_mod.ISOLATION_MODES:
+            overlay["response"]["isolation_mode"], hot["isolation_mode"] = form["isolation_mode"], form["isolation_mode"]
         try:
             minutes = max(1, min(10080, int(form.get("quarantine_minutes", cfg.quarantine_minutes))))
             overlay["response"]["quarantine_minutes"], hot["quarantine_minutes"] = str(minutes), minutes
