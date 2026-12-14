@@ -16,6 +16,7 @@ import struct
 import time
 
 from .. import lures
+from ..persona import live_banner
 from ..engine import Engine
 from .http import mask
 from .tcp import _line
@@ -74,7 +75,7 @@ class ExtraDoors:
         self.engine.record(ip, "ftp", port, "connect")
         await self._pause(ip)
         notice = self._lure("ftp", ip)
-        banner = persona.ftp_banner
+        banner = live_banner(persona.ftp_banner)
         if notice:
             banner = f"220-{notice}\r\n{banner}"
         writer.write((banner + "\r\n").encode("latin-1", "replace"))
@@ -113,7 +114,7 @@ class ExtraDoors:
         self.engine.record(ip, "smtp", port, "connect")
         await self._pause(ip)
         host = persona.smtp_banner.split(" ")[0]
-        writer.write(f"220 {persona.smtp_banner}\r\n".encode())
+        writer.write(f"220 {live_banner(persona.smtp_banner)}\r\n".encode())
         for _ in range(30):
             line = await _line(reader, 1024, 30)
             if line is None:

@@ -14,14 +14,22 @@ At start Sarab reads, once and read-only:
 
 The doors then use these values, the same for every visitor. Set [deception] anchor_to_host = no to turn
 this off, for example when Sarab runs alone on its own address.
+
+v0.8.2: also the host name. In a container, /etc/os-release and /etc/hostname are the container's own, so the
+host's files can be mounted read-only under another folder and named with [deception] host_root or the
+SARAB_HOST_ROOT environment variable (for example host_root = /host with /etc/os-release mounted at
+/host/etc/os-release). The kernel release is always the host's: a container shares the host kernel.
 """
 
 from __future__ import annotations
 
+import os
 import platform
 import re
 import socket
 from dataclasses import dataclass
+
+HOST_ROOT_ENV = "SARAB_HOST_ROOT"
 
 _SSH_LINE = re.compile(r"^SSH-2\.0-[\x21-\x7e]{1,120}( [\x20-\x7e]{1,80})?$")
 
@@ -32,6 +40,7 @@ class HostFacts:
     os_name: str = ""       # such as Ubuntu 24.04.1 LTS
     kernel: str = ""        # such as 6.8.0-45-generic
     ssh_banner: str = ""    # such as SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.20
+    hostname: str = ""      # v0.8.2: such as web-01 (short name)
 
     def __bool__(self) -> bool:
         return bool(self.os_name or self.ssh_banner)
@@ -76,7 +85,35 @@ def read_ssh_banner(port: int = 22, host: str = "127.0.0.1", timeout: float = 1.
     return ""
 
 
-def read(ssh_port: int = 22, os_release: str = "/etc/os-release") -> HostFacts:
-    os_key, os_name = read_os_release(os_release)
+def host_root(configured: str = "") -> str:
+    """The folder that holds the host's /etc: [deception] host_root, else SARAB_HOST_ROOT, else /."""
+    return (configured or os.environ.get(HOST_ROOT_ENV, "") or "/").strip() or "/"
+
+
+def os_release_path(root: str = "/") -> str:
+    for rel in ("etc/os-release", "usr/lib/os-release"):
+        path = os.path.join(root, rel)
+        if os.path.isfile(path):
+            return path
+    return os.path.join(root, "etc/os-release")
+
+
+def read_hostname(root: str = "/") -> str:
+    """The host's short name: <root>/etc/hostname when a host root is given, else this machine's name."""
+    name = ""
+    if root not in ("", "/"):
+        try:
+            with open(os.path.join(root, "etc/hostname"), encoding="utf-8") as fh:
+                name = fh.read().strip()
+        except (OSError, UnicodeDecodeError):
+            name = ""
+    name = name or socket.gethostname()
+    name = re.sub(r"[^A-Za-z0-9-]", "", name.split(".")[0])[:63]
+    return name
+
+
+def read(ssh_port: int = 22, os_release: str | None = None, root: str = "/") -> HostFacts:
+    os_key, os_name = read_os_release(os_release or os_release_path(root))
     kernel = re.sub(r"[^\x21-\x7e]", "", platform.release())[:64]
-    return HostFacts(os_key=os_key, os_name=os_name, kernel=kernel, ssh_banner=read_ssh_banner(ssh_port))
+    return HostFacts(os_key=os_key, os_name=os_name, kernel=kernel, ssh_banner=read_ssh_banner(ssh_port),
+                     hostname=read_hostname(root))

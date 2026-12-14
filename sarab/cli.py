@@ -216,6 +216,10 @@ def cmd_check(args) -> int:
     print(f"  dashboard:   {cfg.dashboard_bind}:{cfg.dashboard_port}, {where}; login {'set for ' + login[0] if login else 'not set'}")
     if cfg.dashboard_public_host and not login:
         print("  WARNING:     public_host is set but no login exists, so the public address is refused. Run: sudo sarab dashboard-login")
+    from .dashboard import needs_login
+    if cfg.dashboard_enabled and needs_login(cfg) and not login:
+        print(f"  WARNING:     the dashboard binds {cfg.dashboard_bind} (beyond this machine) and no login exists, so it will not be "
+              "opened. Run: sudo sarab dashboard-login, or set [dashboard] bind = 127.0.0.1")
     if cfg.overlay:
         print(f"  dashboard settings: {cfg.overlay}")
     if not cfg.ignore_nets:

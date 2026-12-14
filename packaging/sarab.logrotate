@@ -1,8 +1,24 @@
+# CS365 Sarab - installed by install.sh to /etc/logrotate.d/sarab
+# v0.8.2: daily, and sooner when a file passes 100 MB (a flood), two weeks kept, compressed.
 /var/log/sarab/*.jsonl {
-    weekly
-    rotate 12
+    daily
+    maxsize 100M
+    rotate 14
     compress
     delaycompress
+    missingok
+    notifempty
+    copytruncate
+    su sarab sarab
+}
+
+# The record of which fake secret was handed to which address. Sarab keeps it short by itself (it rewrites the
+# file with only the tokens it still remembers); this only caps it should that ever fail. Rotated copies are
+# not read back, so the limit is well above normal use.
+/var/lib/sarab/issued-tokens.jsonl {
+    size 100M
+    rotate 2
+    compress
     missingok
     notifempty
     copytruncate

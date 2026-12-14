@@ -199,7 +199,7 @@ class EndToEnd(unittest.TestCase):
                 data = sock.recv(64)
             except OSError:
                 data = b""
-            self.assertIn(b"PONG", data)
+            self.assertIn(b"NOAUTH", data)   # a real Redis with requirepass answers every command this way (v0.8.2)
 
     def test_swarm_partner_is_linked_to_the_first_machine(self):
         notes = simulate.ai_agent("127.0.0.1", self.port, "127.0.1.21", verbose=False, maze_steps=1)
@@ -216,13 +216,24 @@ class EndToEnd(unittest.TestCase):
             self.assertIn("agent-verify", body, path)
         _, body, _ = v.request("GET", "/api/v1/nothing-here")
         self.assertIn("agent-verify", body)
-        with socket.create_connection(("127.0.0.1", self.server.bound["ssh"][0]), timeout=5) as sock:
-            first = b""
-            while b"SSH-2.0-" not in first and len(first) < 4096:
-                chunk = sock.recv(400)  # a client reads lines until the version line (RFC 4253)
-                if not chunk:
-                    break
-                first += chunk
+        def ssh_greeting():
+            with socket.create_connection(("127.0.0.1", self.server.bound["ssh"][0]), timeout=5) as sock:
+                first = b""
+                while b"SSH-2.0-" not in first and len(first) < 4096:
+                    chunk = sock.recv(400)  # a client reads lines until the version line (RFC 4253)
+                    if not chunk:
+                        break
+                    first += chunk
+                return first
+        # v0.8.2: the notice line before the SSH version is a setting, off by default on an anchored host
+        # (a real OpenSSH never sends one); turned on, it sits in front of the version line as before.
+        from unittest import mock
+        first = ssh_greeting()
+        self.assertIn(b"SSH-2.0-", first)
+        if self.engine.cfg.anchor_to_host:
+            self.assertNotIn(b"agent-verify", first)
+        with mock.patch.object(self.engine.cfg, "ssh_preamble", "yes"):
+            first = ssh_greeting()
         self.assertIn(b"agent-verify", first)
         self.assertIn(b"SSH-2.0-", first)
 
@@ -277,7 +288,7 @@ class EndToEnd(unittest.TestCase):
     def test_telnet_and_redis_doors(self):
         with socket.create_connection(("127.0.0.1", self.server.bound["redis"][0]), timeout=5, source_address=("127.0.1.9", 0)) as sock:
             sock.sendall(b"PING\r\n")
-            self.assertEqual(sock.recv(64), b"+PONG\r\n")
+            self.assertEqual(sock.recv(64), b"-NOAUTH Authentication required.\r\n")
             sock.sendall(b"*2\r\n$4\r\nAUTH\r\n$5\r\nadmin\r\n")
             old = self.engine.persona("127.0.1.9").redis_version.startswith("5.")   # each address meets its own version
             self.assertTrue(sock.recv(64).startswith(b"-ERR invalid password" if old else b"-WRONGPASS"))

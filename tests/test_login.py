@@ -67,8 +67,9 @@ class PublicDashboard(unittest.TestCase):
         resp = conn.getresponse()
         return resp.status, dict((k.lower(), v) for k, v in resp.getheaders()), resp.read().decode()
 
-    def csrf(self):
-        _, _, page = self.req("GET", "/login")
+    def csrf(self, cookie=None):
+        """The form token: the sign-in page's, or (with a session cookie) the one bound to that session."""
+        _, _, page = self.req("GET", "/settings" if cookie else "/login", cookie=cookie)
         return re.search(r'name="csrf" value="([^"]+)"', page).group(1)
 
     def test_1_public_refused_without_login(self):
@@ -111,7 +112,11 @@ class PublicDashboard(unittest.TestCase):
         self.assertIn('href="/logout"', page)
         self.assertEqual(self.req("GET", "/api/state", cookie=session)[0], 200)
         self.assertEqual(self.req("GET", "/settings", cookie=session)[0], 200)
+        # v0.8.2: the sign-in page's token is not valid for a signed-in form; the session's own token is
         status, _, _ = self.req("POST", "/logout", fields={"csrf": csrf}, cookie=session)
+        self.assertEqual(status, 200)
+        self.assertEqual(self.req("GET", "/api/state", cookie=session)[0], 200)
+        status, _, _ = self.req("POST", "/logout", fields={"csrf": self.csrf(session)}, cookie=session)
         self.assertEqual(status, 303)
         self.assertEqual(self.req("GET", "/api/state", cookie=session)[0], 401)
 
@@ -136,6 +141,7 @@ class PublicDashboard(unittest.TestCase):
         csrf = self.csrf()
         _, headers, _ = self.req("POST", "/login", fields={"csrf": csrf, "user": "admin", "password": PASSWORD}, xff="198.51.100.20")
         session = headers["set-cookie"].split(";")[0]
+        login_csrf, csrf = csrf, self.csrf(session)
         status, _, page = self.req("GET", "/settings", cookie=session)
         self.assertIn('action="/settings/password"', page)
         new = "a brand new passphrase"
@@ -154,8 +160,10 @@ class PublicDashboard(unittest.TestCase):
         self.assertIn("at least 10", page)
         self.assertFalse(os.path.exists(override))
         # a second session, then the change: it signs the others out and keeps this one signed in
-        _, headers, _ = self.req("POST", "/login", fields={"csrf": csrf, "user": "admin", "password": PASSWORD})
+        _, headers, _ = self.req("POST", "/login", fields={"csrf": login_csrf, "user": "admin", "password": PASSWORD})
         other = headers["set-cookie"].split(";")[0]
+        _, _, page = self.req("POST", "/settings/password", cookie=other, fields={"csrf": csrf, "current": PASSWORD, "new": new, "again": new})
+        self.assertIn("expired", page)   # a token is bound to its own session
         status, headers, page = self.req("POST", "/settings/password", cookie=session, origin=f"https://{HOST}",
                                          fields={"csrf": csrf, "current": PASSWORD, "new": new, "again": new})
         self.assertIn("Password changed", page)
@@ -168,9 +176,9 @@ class PublicDashboard(unittest.TestCase):
         self.assertEqual(self.req("GET", "/api/state", cookie=session)[0], 401)
         self.assertEqual(self.req("GET", "/api/state", cookie=fresh)[0], 200)
         # old password no longer works, the new one does
-        _, _, page = self.req("POST", "/login", fields={"csrf": csrf, "user": "admin", "password": PASSWORD}, xff="198.51.100.21")
+        _, _, page = self.req("POST", "/login", fields={"csrf": login_csrf, "user": "admin", "password": PASSWORD}, xff="198.51.100.21")
         self.assertIn("Wrong login", page)
-        self.assertEqual(self.req("POST", "/login", fields={"csrf": csrf, "user": "admin", "password": new})[0], 303)
+        self.assertEqual(self.req("POST", "/login", fields={"csrf": login_csrf, "user": "admin", "password": new})[0], 303)
         # the server-side reset (sudo sarab dashboard-login) writes the first file and removes the dashboard one
         from sarab import cli
         import io, contextlib, sys
@@ -183,7 +191,7 @@ class PublicDashboard(unittest.TestCase):
         finally:
             cli._load, sys.stdin = old_load, old_stdin
         self.assertFalse(os.path.exists(override))
-        self.assertEqual(self.req("POST", "/login", fields={"csrf": csrf, "user": "admin", "password": PASSWORD})[0], 303)
+        self.assertEqual(self.req("POST", "/login", fields={"csrf": login_csrf, "user": "admin", "password": PASSWORD})[0], 303)
 
     def test_5_dashboard_password_alone_never_enables_login(self):
         gate = auth.Gate(os.path.join(self.tmp.name, "none.login"), self.cfg.dashboard_login_override_path)

@@ -95,6 +95,7 @@ class Honeytokens:
         # nonce -> {"ip": ..., "ts": ...}; bounded, newest kept.
         self.issued: collections.OrderedDict = collections.OrderedDict()
         self._by_ip: collections.OrderedDict = collections.OrderedDict()
+        self._issue_lines = 0
         self._load_issued()
 
     # ------------------------------------------------------------------ storage
@@ -110,6 +111,7 @@ class Honeytokens:
         try:
             with open(self.issue_path, encoding="utf-8") as fh:
                 lines = collections.deque(fh, maxlen=ISSUE_LOG_LIMIT)
+                self._issue_lines = len(lines)
         except OSError:
             return
         for line in lines:
@@ -129,8 +131,28 @@ class Honeytokens:
             fd = os.open(self.issue_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
             with os.fdopen(fd, "a", encoding="utf-8") as fh:
                 fh.write(json.dumps({"ip": ip, "ts": round(ts, 3), "nonces": nonces}) + "\n")
+            self._issue_lines += 1
         except OSError:
             pass
+        if self._issue_lines > 2 * ISSUE_LOG_LIMIT:
+            self._compact()
+
+    def _compact(self) -> None:
+        """v0.8.2 (M6): the file of issued tokens never grows without end. Only what is still remembered in
+        memory (the newest ISSUE_LOG_LIMIT nonces) is written back, atomically."""
+        groups: collections.OrderedDict = collections.OrderedDict()
+        for nonce, item in self.issued.items():
+            groups.setdefault((item["ip"], item["ts"]), []).append(nonce)
+        tmp = self.issue_path + ".tmp"
+        try:
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                for (ip, ts), nonces in groups.items():
+                    fh.write(json.dumps({"ip": ip, "ts": round(ts, 3), "nonces": nonces}) + "\n")
+            os.replace(tmp, self.issue_path)
+            self._issue_lines = len(groups)
+        except OSError:
+            self._issue_lines = 0   # try again after as many new lines
 
     # ------------------------------------------------------------------ install tokens
     def __getitem__(self, key: str) -> str:

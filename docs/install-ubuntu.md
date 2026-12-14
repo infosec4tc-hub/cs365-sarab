@@ -284,6 +284,13 @@ docker compose up -d --build
 docker compose logs -f
 ```
 
+Since 0.8.2 the image keeps the dashboard closed to the network. To use it: choose a login with
+`docker compose run --rm sarab dashboard-login` (it is kept in the data volume), mount your own `sarab.conf`
+with `[dashboard] bind = 0.0.0.0`, and restart; the port stays mapped to `127.0.0.1:8844` on the host. Sarab
+refuses a network bind while no login exists. To show the host's operating system and name rather than the
+container's, uncomment the `SARAB_HOST_ROOT` lines in `docker-compose.yml` (they mount the host's
+`/etc/os-release` and `/etc/hostname` read-only under `/host`).
+
 ## Troubleshooting
 
 | Symptom | Cause and fix |
@@ -292,5 +299,6 @@ docker compose logs -f
 | `NOT OPENED: ... permission denied` on a port below 1024 | You started `sarab run` by hand as a normal user. Use the service, which is allowed low ports |
 | No alerts arrive from outside | A firewall still blocks the ports. Check `ufw status` and your provider's firewall |
 | All visitors show the same address | Sarab is behind a proxy or load balancer. Set `trust_forwarded_for = yes` only if that proxy is yours |
+| `dashboard ... (refused: it listens beyond this machine and no dashboard login is set ...)` | Since 0.8.2 an open dashboard is never put on a network address. Run `sudo sarab dashboard-login`, or set `[dashboard] bind = 127.0.0.1` |
 | Too many alerts | Raise `min_level` to `high`, or add your own scanner to `[trust] ignore_ips` |
 | My test machine now only sees an endless archive, or the doors time out | It was isolated, as designed. `sudo systemctl restart sarab`, then add it to `ignore_ips` |

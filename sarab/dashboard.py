@@ -21,6 +21,7 @@ token is write-only: the page says whether one is saved, never what it is, and i
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import hmac
 import html
 import ipaddress
@@ -28,6 +29,7 @@ import json
 import os
 import re
 import secrets
+import time
 from urllib.parse import parse_qsl
 
 from . import __version__, auth, config as config_mod
@@ -35,6 +37,7 @@ from .engine import Engine
 
 MAX_FORM = 16 * 1024
 LOCAL_HOSTS = ("127.0.0.1", "localhost", "[::1]")
+FORM_TOKEN_SECONDS = 2 * 3600     # a form token without a session (sign-in page, no-login mode) lasts this long
 
 STYLE = r"""
 @font-face{font-family:"Inter";font-weight:400;font-display:swap;src:url(/fonts/inter-latin-400-normal.woff2) format("woff2")}
@@ -305,8 +308,28 @@ def _l(key: str, lang: str) -> str:
     return pair[1] if lang == "ar" else pair[0]
 
 
+def local_peer(peer: str) -> bool:
+    """v0.8.2 (M4): True when the connection itself comes from this machine. The Host header is chosen by the
+    client, so it says nothing about where a request comes from."""
+    try:
+        return ipaddress.ip_address(peer.split("%", 1)[0]).is_loopback
+    except ValueError:
+        return False
+
+
+def needs_login(cfg) -> bool:
+    """True when the dashboard listens on an address other than loopback, which needs a login."""
+    for item in cfg.dashboard_bind.split(","):
+        try:
+            if not ipaddress.ip_address(item.strip()).is_loopback:
+                return True
+        except ValueError:
+            return True
+    return False
+
+
 def local_host(host: str) -> bool:
-    """True when the Host header names this machine (any port). Stops DNS rebinding."""
+    """True when the Host header names this machine (any port). Stops DNS rebinding (not access control)."""
     host = host.strip().lower()
     if host.startswith("["):
         name = host.split("]", 1)[0] + "]"
@@ -354,9 +377,49 @@ class Dashboard:
     def __init__(self, engine: Engine):
         self.engine = engine
         self.csrf = load_form_secret(os.path.join(engine.cfg.data_dir, FORM_SECRET_FILE))
-        self.gate = auth.Gate(engine.cfg.dashboard_login_path, engine.cfg.dashboard_login_override_path,
-                              os.path.join(engine.cfg.data_dir, SESSIONS_FILE), engine.cfg.dashboard_idle_minutes)
+        cfg = engine.cfg
+        self.gate = auth.Gate(cfg.dashboard_login_path, cfg.dashboard_login_override_path,
+                              os.path.join(cfg.data_dir, SESSIONS_FILE), cfg.dashboard_idle_minutes,
+                              exempt=cfg.ignored)
         self._here = "login"
+
+    # ------------------------------------------------------------------ form tokens (v0.8.2)
+    @staticmethod
+    def _session_token(headers: dict) -> str:
+        for part in headers.get("cookie", "").split(";"):
+            key, _, value = part.strip().partition("=")
+            if key == "sarab_session":
+                return value
+        return ""
+
+    def form_token(self, session: str = "") -> str:
+        """The token for a form. Signed in: bound to that session, so it is worth nothing to anyone else.
+        Not signed in (the sign-in page, or a dashboard without login): signed with the time, and it expires."""
+        key = self.csrf.encode()
+        if session:
+            digest = hashlib.sha256(session.encode()).hexdigest()
+            return "s" + hmac.new(key, b"session:" + digest.encode(), hashlib.sha256).hexdigest()[:40]
+        stamp = format(int(time.time()), "x")
+        return "t" + stamp + "." + hmac.new(key, b"form:" + stamp.encode(), hashlib.sha256).hexdigest()[:32]
+
+    def token_ok(self, form, headers: dict, need_session: bool) -> bool:
+        if form is None or not self._same_origin(headers):
+            return False
+        given = form.get("csrf", "")
+        session = self._session_token(headers)
+        if given.startswith("s") and session:
+            return hmac.compare_digest(given.encode(), self.form_token(session).encode())
+        if need_session or not given.startswith("t") or "." not in given:
+            return False
+        stamp, _, mac = given[1:].partition(".")
+        try:
+            age = time.time() - int(stamp, 16)
+        except ValueError:
+            return False
+        if not -60 <= age <= FORM_TOKEN_SECONDS:
+            return False
+        good = hmac.new(self.csrf.encode(), b"form:" + stamp.encode(), hashlib.sha256).hexdigest()[:32]
+        return hmac.compare_digest(mac.encode(), good.encode())
 
     def _is_public(self, headers: dict) -> bool:
         public = self.engine.cfg.dashboard_public_host
@@ -386,8 +449,13 @@ class Dashboard:
         if public:
             extra.append("Strict-Transport-Security: max-age=31536000")
         cache = "no-store"
+        session_token = self._session_token(headers) if signed_in else ""
         if not (public or local_host(headers.get("host", ""))):
             status, ctype, body = "421 Misdirected Request", "text/plain", b"Open the dashboard at its own address."
+        elif not login_on and not public and not local_peer(ip):
+            # v0.8.2 (M4): without a login, only this machine (or an SSH tunnel to it) may use the dashboard,
+            # whatever Host header the request carries.
+            status, ctype, body = "403 Forbidden", "text/plain", b"No dashboard login is set, so the dashboard only answers this machine. On the server run: sudo sarab dashboard-login"
         elif public and not login_on:
             status, ctype, body = "503 Service Unavailable", "text/plain", b"No dashboard login is set. On the server run: sudo sarab dashboard-login"
         elif method == "GET" and path.startswith("/fonts/") and path[7:] in FONTS:
@@ -400,13 +468,14 @@ class Dashboard:
                 form = await self._form(reader, headers)
                 if form is not None and form.get("lang") == "ar":
                     lang = "ar"
-                if form is None or not self._same_origin(headers) or not hmac.compare_digest(form.get("csrf", "").encode(), self.csrf.encode()):
+                if not self.token_ok(form, headers, need_session=False):
                     why = "unreadable form" if form is None else ("origin " + headers.get("origin", "")[:60]) if not self._same_origin(headers) else "old form token"
                     print(f"sarab: dashboard sign-in form refused from {who}: {why}", flush=True)
                     message = _l("bad_token_login", lang)
                 elif self.gate.is_locked(who):
                     message = _l("locked", lang)
                 else:
+                    await asyncio.sleep(self.gate.delay(who))   # v0.8.2: slower after each wrong password
                     loop = asyncio.get_running_loop()
                     token = await loop.run_in_executor(None, self.gate.attempt, who, form.get("user", "")[:64], form.get("password", "")[:256])
                     if token:
@@ -419,7 +488,7 @@ class Dashboard:
                         message = _l("locked", lang) if self.gate.is_locked(who) else _l("bad_login", lang)
             if not any(h.startswith("Location:") for h in extra):
                 status, ctype, csp = "200 OK", "text/html; charset=utf-8", CSP_SETTINGS
-                body = self.login_page(lang, message).encode("utf-8")
+                body = self.login_page(lang, message, self.form_token()).encode("utf-8")
         elif login_on and not signed_in:
             if method == "GET" and path in ("/", "/settings", "/logout"):
                 status, ctype, csp, body = "303 See Other", "text/plain", CSP_SETTINGS, b"sign in first"
@@ -430,15 +499,15 @@ class Dashboard:
             status, ctype, csp = "200 OK", "text/html; charset=utf-8", CSP_SETTINGS
             if method == "POST":
                 form = await self._form(reader, headers)
-                if form is not None and self._same_origin(headers) and hmac.compare_digest(form.get("csrf", "").encode(), self.csrf.encode()):
+                if self.token_ok(form, headers, need_session=True):
                     self.gate.logout(headers.get("cookie", ""))
                     extra.append("Set-Cookie: sarab_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0" + ("; Secure" if secure else ""))
                     extra.append("Location: login")
                     status, body = "303 See Other", b"signed out"
                 else:
-                    body = self.logout_page(lang).encode("utf-8")
+                    body = self.logout_page(lang, self.form_token(session_token)).encode("utf-8")
             else:
-                body = self.logout_page(lang).encode("utf-8")
+                body = self.logout_page(lang, self.form_token(session_token)).encode("utf-8")
         elif method == "GET" and path == "/":
             signout = f'<a href="/logout" id="nav-out">{html.escape(_l("signout", "en"))}</a>' if login_on else ""
             status, ctype, body = "200 OK", "text/html; charset=utf-8", PAGE.replace("__SIGNOUT__", signout).encode("utf-8")
@@ -448,14 +517,15 @@ class Dashboard:
             body = json.dumps(state, ensure_ascii=False).encode("utf-8")
         elif method == "GET" and path == "/settings":
             status, ctype, csp = "200 OK", "text/html; charset=utf-8", CSP_SETTINGS
-            body = self.settings_page(lang).encode("utf-8")
+            body = self.settings_page(lang, None, self.form_token(session_token)).encode("utf-8")
         elif method == "POST" and path == "/settings/password" and login_on:
             form = await self._form(reader, headers)
             if form is not None and form.get("lang") == "ar":
                 lang = "ar"
-            if form is None or not self._same_origin(headers) or not hmac.compare_digest(form.get("csrf", "").encode(), self.csrf.encode()):
+            if not self.token_ok(form, headers, need_session=True):
                 message = ("err", _l("bad_token", lang))
             else:
+                await asyncio.sleep(self.gate.delay(who))
                 loop = asyncio.get_running_loop()
                 code, token = await loop.run_in_executor(
                     None, self.gate.change_password, who,
@@ -465,18 +535,19 @@ class Dashboard:
                     print(f"sarab: dashboard password changed from {who}", flush=True)
                     extra.append(f"Set-Cookie: sarab_session={token}; Path=/; HttpOnly; SameSite=Strict"
                                  f"; Max-Age={auth.SESSION_SECONDS}" + ("; Secure" if secure else ""))
+                    session_token = token
             status, ctype, csp = "200 OK", "text/html; charset=utf-8", CSP_SETTINGS
-            body = self.settings_page(lang, message).encode("utf-8")
+            body = self.settings_page(lang, message, self.form_token(session_token)).encode("utf-8")
         elif method == "POST" and path == "/settings":
             form = await self._form(reader, headers)
             if form is not None and form.get("lang") == "ar":
                 lang = "ar"
-            if form is None or not self._same_origin(headers) or not hmac.compare_digest(form.get("csrf", "").encode(), self.csrf.encode()):
+            if not self.token_ok(form, headers, need_session=login_on):
                 message = ("err", _l("bad_token", lang))
             else:
                 message = self.save(form, lang)
             status, ctype, csp = "200 OK", "text/html; charset=utf-8", CSP_SETTINGS
-            body = self.settings_page(lang, message).encode("utf-8")
+            body = self.settings_page(lang, message, self.form_token(session_token)).encode("utf-8")
         elif method not in ("GET", "POST"):
             status, ctype, body = "405 Method Not Allowed", "text/plain", b"GET or POST only"
         else:
@@ -524,27 +595,27 @@ class Dashboard:
 <body><header><h1>CS365 <b>Sarab</b></h1><nav><a href="{self._here}?lang={other}">{e(_l('other', lang))}</a></nav></header>
 <main><div class="card login"><h2>{e(title)}</h2>{inner}</div></main><footer>CS365 Sarab by InfoSec4TC FZE · v{e(__version__)}</footer></body></html>"""
 
-    def login_page(self, lang: str, message=None) -> str:
+    def login_page(self, lang: str, message=None, csrf: str = "") -> str:
         e = html.escape
         self._here = "login"
         msg = f'<div class="msg err">{e(message)}</div>' if message else ""
         inner = (f'<p class="mut">{e(_l("signin_help", lang))}</p>{msg}<form method="post" action="login">'
-                 f'<input type="hidden" name="csrf" value="{e(self.csrf)}"><input type="hidden" name="lang" value="{lang}">'
+                 f'<input type="hidden" name="csrf" value="{e(csrf or self.form_token())}"><input type="hidden" name="lang" value="{lang}">'
                  f'<label for="user">{e(_l("user", lang))}</label><input type="text" id="user" name="user" autocomplete="username" spellcheck="false" required>'
                  f'<label for="password">{e(_l("pass", lang))}</label><input type="password" id="password" name="password" autocomplete="current-password" required>'
                  f'<div><button class="save" type="submit">{e(_l("signin", lang))}</button></div></form>')
         return self._small_page(lang, _l("signin", lang), inner)
 
-    def logout_page(self, lang: str) -> str:
+    def logout_page(self, lang: str, csrf: str = "") -> str:
         e = html.escape
         self._here = "logout"
         inner = (f'<p>{e(_l("signout_q", lang))}</p><form method="post" action="logout">'
-                 f'<input type="hidden" name="csrf" value="{e(self.csrf)}"><input type="hidden" name="lang" value="{lang}">'
+                 f'<input type="hidden" name="csrf" value="{e(csrf or self.form_token())}"><input type="hidden" name="lang" value="{lang}">'
                  f'<div><button class="save" type="submit">{e(_l("signout", lang))}</button> <a href="/">{e(_l("live", lang))}</a></div></form>')
         return self._small_page(lang, _l("signout", lang), inner)
 
     # ------------------------------------------------------------------ settings page
-    def settings_page(self, lang: str, message=None) -> str:
+    def settings_page(self, lang: str, message=None, csrf: str = "") -> str:
         cfg = self.engine.cfg
         e = html.escape
         L = lambda key: e(_l(key, lang))
@@ -563,7 +634,7 @@ class Dashboard:
         msg = f'<div class="msg {message[0]}">{e(message[1])}</div>' if message else ""
         other = "en" if lang == "ar" else "ar"
         signout = f'<a href="/logout?lang={lang}">{L("signout")}</a>' if self.gate.enabled() else ""
-        hidden = f'<input type="hidden" name="csrf" value="{e(self.csrf)}"><input type="hidden" name="lang" value="{lang}">'
+        hidden = f'<input type="hidden" name="csrf" value="{e(csrf or self.form_token())}"><input type="hidden" name="lang" value="{lang}">'
         pw_form = ""
         login = self.gate.login()
         if login:

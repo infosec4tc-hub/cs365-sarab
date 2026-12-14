@@ -237,7 +237,7 @@ class Live(unittest.TestCase):
         with socket.create_connection(("127.0.0.1", self.server.bound["redis"][0]), timeout=5, source_address=(ip, 0)) as s:
             s.settimeout(5)
             s.sendall(b"PING\r\n")
-            self.assertIn(b"PONG", s.recv(64))
+            self.assertIn(b"NOAUTH", s.recv(64))
         status, page, _ = self.visitor(ip).request("GET", "/admin/")
         self.assertEqual(status, 200)
         self.assertIn("/portal/archive/", page)
@@ -253,7 +253,7 @@ class Live(unittest.TestCase):
                     data = s.recv(64)
                 except OSError:
                     data = b""
-        self.assertNotIn(b"PONG", data)
+        self.assertNotIn(b"NOAUTH", data)
 
     def test_lure_channels_switch_places_off(self):
         ip = "127.0.4.5"

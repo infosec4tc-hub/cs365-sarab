@@ -25,5 +25,5 @@ ARGS=(--no-questions)
 bash "$DEST/install.sh" "${ARGS[@]}"
 echo
 echo "CS365 Sarab is running. Check it with: sudo sarab check"
-[ -n "${PUBLIC:-}" ] && echo "Dashboard: https://$PUBLIC (sign-in details: sudo cat /root/sarab_dashboard_password.txt)"
+[ -n "${PUBLIC:-}" ] && echo "Dashboard: https://$PUBLIC  Choose its login first, on this server: sudo sarab dashboard-login"
 echo "Next: open the fake-door ports in your cloud firewall, then set up Telegram alerts (docs/one-click-deploy.md)."

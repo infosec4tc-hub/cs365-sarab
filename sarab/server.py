@@ -10,7 +10,7 @@ import ssl
 
 from .alerts import Notifier
 from .config import Config
-from .dashboard import Dashboard
+from .dashboard import Dashboard, needs_login
 from .doors.extra import ExtraDoors
 from .doors.http import HttpDoors
 from .doors.tcp import TcpDoors
@@ -39,6 +39,7 @@ class Server:
             peer = writer.get_extra_info("peername") or ("0.0.0.0", 0)
             sock = writer.get_extra_info("sockname") or ("0.0.0.0", 0)
             ip = peer[0][7:] if peer[0].startswith("::ffff:") else peer[0]
+            ip = ip.split("%", 1)[0]   # v0.8.2: an IPv6 scope id never reaches the log or the block list
             over = limited and (self._open >= self.cfg.max_connections or self._per_ip[ip] >= self.cfg.max_per_ip)
             self._open += 1
             self._per_ip[ip] += 1
@@ -92,7 +93,14 @@ class Server:
         for door, port in cfg.tcp_doors.items():
             handler = self.extra.handler(door) if door in ExtraDoors.NAMES else self.tcp.handler(door)
             await self._listen(door, handler, cfg.tcp_bind, port)
-        if cfg.dashboard_enabled:
+        if cfg.dashboard_enabled and needs_login(cfg) and not self.dashboard.gate.enabled():
+            # v0.8.2 (M4): never an open dashboard on a network address. The doors still start.
+            message = (f"dashboard on {cfg.dashboard_bind}:{cfg.dashboard_port} (refused: it listens beyond this machine and no "
+                       "dashboard login is set. Set one with 'sudo sarab dashboard-login' (in Docker: see docker-compose.yml), "
+                       "or set [dashboard] bind = 127.0.0.1, then restart)")
+            self.failed.append(message)
+            print("sarab: " + message, flush=True)
+        elif cfg.dashboard_enabled:
             for host in cfg.dashboard_bind.split(","):
                 await self._listen("dashboard", self.dashboard.handle, host.strip(), cfg.dashboard_port, limited=False)
         if not any(name != "dashboard" for name in self.bound):

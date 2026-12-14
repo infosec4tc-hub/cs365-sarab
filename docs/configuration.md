@@ -33,6 +33,7 @@ The annotated example is [config/sarab.conf.example](../config/sarab.conf.exampl
 | `tarpit` | `yes` | Slow answers on the endless archive and on logins |
 | `tarpit_delay` | `3` | Seconds per archive page (0 to 30) |
 | `trust_forwarded_for` | `no` | Use `X-Forwarded-For` as the source. Only behind your own proxy |
+| `trusted_proxies` | `127.0.0.1, ::1` | 0.8.2. With `trust_forwarded_for = yes`, `X-Forwarded-For` is believed only on connections from these addresses or networks (your proxy). From anyone else it is ignored. An address with an IPv6 scope id (`fe80::1%eth0`) is never taken |
 
 ## `[tcp]`
 
@@ -86,6 +87,8 @@ All `[alerts]` keys can be set in the Settings page.
 | `decoy_vulnerabilities` | `yes` | Fake export and ping endpoints that appear vulnerable and return invented data |
 | `anchor_to_host` | `yes` | 0.8.1. Read the real operating system, kernel and SSH version line of this machine once at start, and show them on every door to every visitor. A scan of one IP address then never sees two OpenSSH patch levels or two operating systems. Turn off when Sarab has an address of its own |
 | `host_ssh_port` | `22` | 0.8.1. Port of the real SSH server, read on 127.0.0.1 (version line only, no login). `0` skips it |
+| `host_root` | empty | 0.8.2. Folder that holds the host's `etc/os-release` and `etc/hostname`. Empty = `/`, or the `SARAB_HOST_ROOT` environment variable. In Docker, mount the host's two files read-only under `/host` and set `/host` (see `docker-compose.yml`); otherwise the container's own system would be shown |
+| `ssh_preamble` | `auto` | 0.8.2. The hidden notice line sent before the SSH version line. `auto` = off with `anchor_to_host` (a real OpenSSH never sends one), on otherwise. `yes` or `no` to choose. The SSH door also answers a client's version line with a real key-exchange offer for that OpenSSH version |
 | `lure_channels` | `all` | 0.8.1. Where the hidden notes for AI agents appear: `all`, `none`, or a list of `html, env, sql, php, json, robots, ssh, telnet, redis, ftp, smtp, elasticsearch`. Each visitor gets its own number in each note, and the event log records which numbers it was shown (`tickets_shown`) |
 
 ## `[response]`
@@ -107,7 +110,7 @@ Isolation only changes what Sarab's own doors answer, and it is kept in memory: 
 | Key | Default | Meaning |
 |---|---|---|
 | `enabled` | `yes` | Dashboard on or off |
-| `bind` | `127.0.0.1` | One or more addresses, comma separated. Keep `127.0.0.1`; add a Docker bridge address only when your HTTPS proxy runs in Docker |
+| `bind` | `127.0.0.1` | One or more addresses, comma separated. Keep `127.0.0.1`; add a Docker bridge address only when your HTTPS proxy runs in Docker. 0.8.2: any address other than `127.0.0.1` or `::1` needs a login; without one Sarab does not open the dashboard there (the fake doors still start) and `sarab check` warns |
 | `port` | `8844` | |
 | `public_host` | empty | Domain the dashboard answers on through your HTTPS proxy, for example `sarab.example.com`. Empty = this server only. Needs a login |
 | `trusted_proxies` | `127.0.0.1, ::1` | Proxies allowed to pass the visitor address in `X-Forwarded-For` (used to lock out an address after 5 wrong passwords) |
@@ -118,7 +121,11 @@ A password changed in the dashboard (**Settings → Dashboard password**) is kep
 The token that signs the dashboard forms is kept in `<data_dir>/dashboard-form.secret` (mode 0600), so sign-in pages left open keep working after a restart. Delete the file to make every open form invalid.
 When a login exists, every page asks for it, also on `127.0.0.1`. The password is stored only as a salted
 PBKDF2-SHA256 hash. Sessions last 12 hours and end when Sarab restarts. Five wrong passwords lock that address out
-for 15 minutes.
+for 15 minutes. Since 0.8.2 the lockout is per address only: wrong passwords from many addresses at once slow every
+sign-in down (up to 10 seconds) instead of refusing everyone, and addresses in `[trust] ignore_ips` are slowed
+down but never locked out. Without a login, the dashboard answers only
+connections that really come from this machine (or an SSH tunnel to it); the `Host` header no longer decides that.
+Forms of a signed-in session carry a token tied to that session.
 
 ## `[limits]`
 

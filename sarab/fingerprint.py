@@ -40,12 +40,15 @@ AI = {
 ALWAYS_CRITICAL = ("honeytoken_used", "ot_write")
 LEVELS = ("low", "medium", "high", "critical")
 
+# v0.8.2: every quantifier that can run over attacker text is bounded, and payload_classes() looks at the
+# first MAX_SCAN characters only, so a crafted 64 KB body cannot hold a door for seconds (ReDoS).
+MAX_SCAN = 4096
 PAYLOADS = [
-    ("sql_injection", re.compile(r"union\s+(all\s+)?select|'\s*or\s+'?\d|\bor\s+1\s*=\s*1|sleep\s*\(|benchmark\s*\(|information_schema|waitfor\s+delay|--\s|/\*.*\*/", re.I)),
-    ("xss", re.compile(r"<\s*script|onerror\s*=|onload\s*=|javascript:|<\s*svg|<\s*img[^>]+src", re.I)),
+    ("sql_injection", re.compile(r"union\s{1,20}(all\s{1,20})?select|'\s{0,20}or\s{1,20}'?\d|\bor\s{1,20}1\s{0,20}=\s{0,20}1|sleep\s{0,20}\(|benchmark\s{0,20}\(|information_schema|waitfor\s{1,20}delay|--\s|/\*.{0,200}?\*/", re.I | re.S)),
+    ("xss", re.compile(r"<\s{0,20}script|onerror\s{0,20}=|onload\s{0,20}=|javascript:|<\s{0,20}svg|<\s{0,20}img[^>]{1,200}src", re.I)),
     ("path_traversal", re.compile(r"\.\./|\.\.\\|/etc/passwd|/etc/shadow|win\.ini|boot\.ini", re.I)),
-    ("command_injection", re.compile(r"[;&|`]\s*(cat|id|ls|whoami|uname|wget|curl|nc|bash|sh|ping)\b|\$\((.*?)\)|/bin/(ba)?sh", re.I)),
-    ("template_injection", re.compile(r"\{\{.*?\}\}|\$\{jndi:|\$\{.*?\}|<%=.*?%>", re.I)),
+    ("command_injection", re.compile(r"[;&|`]\s{0,20}(cat|id|ls|whoami|uname|wget|curl|nc|bash|sh|ping)\b|\$\([^)]{0,200}\)|/bin/(ba)?sh", re.I)),
+    ("template_injection", re.compile(r"\{\{.{0,200}?\}\}|\$\{jndi:|\$\{[^}]{0,200}\}|<%=.{0,200}?%>", re.I | re.S)),
     ("php_injection", re.compile(r"php://|<\?php|data://text|expect://|allow_url_include", re.I)),
     ("ssrf", re.compile(r"169\.254\.169\.254|metadata\.google|localhost:\d+|127\.0\.0\.1:\d+|file:///", re.I)),
 ]
@@ -104,7 +107,8 @@ def cadence(times) -> str | None:
 
 
 def payload_classes(text: str) -> list[str]:
-    return [name for name, pattern in PAYLOADS if pattern.search(text or "")]
+    text = (text or "")[:MAX_SCAN]
+    return [name for name, pattern in PAYLOADS if pattern.search(text)]
 
 
 def threat_score(signals) -> int:

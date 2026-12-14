@@ -1,5 +1,57 @@
 # Changelog
 
+## 0.8.2 community - 2026-12-14
+
+Fixes from the penetration test of version 0.8.1.
+
+**High**
+
+- **Slow pattern matching on crafted input**: the payload classifier reads at most the first 4096 characters and
+  every pattern has a bounded length, so a crafted 64 KB request is classified in milliseconds.
+- **Memory per attacker is capped**: at most 20 parameters are read from one request, and each visitor keeps at most
+  32 parameter names with 8 values of up to 256 characters each. The limit of 20000 tracked visitors now holds
+  when a visitor is added, not only when old ones are pruned.
+
+**Medium**
+
+- **X-Forwarded-For only from your proxy** (`[http] trusted_proxies`, default `127.0.0.1, ::1`): with
+  `trust_forwarded_for = yes`, the header is believed only on connections from those addresses. Addresses with an
+  IPv6 scope id are refused.
+- **No more lockout of the owner**: the dashboard lockout is per address. Many wrong passwords from many addresses
+  slow every sign-in down (at most 10 seconds) instead of refusing everyone, and `ignore_ips` addresses are never
+  locked out.
+- **Stricter text cleaning**: control characters, C1 codes and invisible direction and zero-width characters are
+  replaced in everything a visitor sends before it reaches the log, alerts or the dashboard.
+- **Dashboard locality from the connection**: without a login the dashboard answers only connections that really
+  come from this machine; the `Host` header no longer decides. Sarab does not open the dashboard on a network
+  address while no login is set (the fake doors still start), and `sarab check` warns about it. The Docker image no
+  longer opens the dashboard on `0.0.0.0`; see `docker-compose.yml` for the steps.
+- **Fewer giveaways for a careful scanner**:
+  - the fake shell and the ping tool show the host name and kernel of the real host;
+  - a bad request gets the web server's own HTML error page with the same `Server` header as every other answer;
+  - the host name, the Telnet login and the database, mail, file-transfer, Redis, SSH and web server versions match
+    the real host's distribution when anchored;
+  - Redis asks for a password like a real protected server (`NOAUTH`), and answers each command of a pipeline;
+  - the "Last login" line is no longer the same fixed date everywhere;
+  - the SMTP and FTP greetings carry the current time when they show one;
+  - `install.sh --tls` names the certificate after this machine (`SARAB_TLS_NAME` to choose another name);
+  - every sign-in gets a random session cookie with a name the fake product would really use;
+  - isolated visitors still get an ordinary `robots.txt`, an empty favicon and normal 404 pages for static files;
+  - in Docker, the host's operating system and name can be shown (`[deception] host_root` or `SARAB_HOST_ROOT`);
+  - the notice line before the SSH version is a setting (`[deception] ssh_preamble`, off by default when anchored),
+    and the SSH door answers a client's version line with a real key-exchange offer.
+- **Log growth**: logs rotate daily and at 100 MB, 14 kept, compressed. The record of issued fake secrets is kept
+  short by Sarab itself and also capped by logrotate.
+
+**Low**
+
+- Dashboard forms of a signed-in session carry a token tied to that session.
+- The service unit also hides other processes and the kernel log from Sarab.
+- `deploy/one-click.sh` no longer points to a password file that was never written; it says how to set the login.
+
+**Upgrade notes**: Redis replies to every command now start with `-NOAUTH` instead of `+PONG`. If you open the
+dashboard on a network address, set a login first with `sudo sarab dashboard-login`.
+
 ## 0.8.1 community - 2026-12-13
 
 Fixes from the penetration test of 13 December 2026, in which an AI agent on Kali and a second machine

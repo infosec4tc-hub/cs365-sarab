@@ -13,11 +13,21 @@ services:
       - "2222:2222"      # SSH look-alike
       - "2323:2323"      # Telnet look-alike
       - "6379:6379"      # Redis look-alike
-      - "127.0.0.1:8844:8844"   # dashboard, this machine only
+      # Dashboard (v0.8.2: closed until you choose a login):
+      #   1. docker compose run --rm sarab dashboard-login       (stored in the sarab-data volume)
+      #   2. in your own sarab.conf (mounted below) set  [dashboard] bind = 0.0.0.0  and restart.
+      #      Sarab refuses a network bind while no login exists. Keep the 127.0.0.1 mapping below.
+      - "127.0.0.1:8844:8844"
+    # v0.8.2: show the real host's operating system and name, not the container's. Sarab reads them from
+    # $SARAB_HOST_ROOT/etc/os-release and $SARAB_HOST_ROOT/etc/hostname (docs/configuration.md, host_root).
+    # environment:
+    #   SARAB_HOST_ROOT: /host
     volumes:
       - sarab-data:/var/lib/sarab
       - sarab-logs:/var/log/sarab
       # - ./sarab.conf:/etc/sarab/sarab.conf:ro
+      # - /etc/os-release:/host/etc/os-release:ro
+      # - /etc/hostname:/host/etc/hostname:ro
 volumes:
   sarab-data:
   sarab-logs:

@@ -21,7 +21,13 @@ from .honeytokens import Honeytokens
 from .mirage import Mirage
 from .persona import Personas
 
-_CTRL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+# v0.8.2 (M3): every control character (newline and tab too), the C1 range and the Unicode marks that reorder or
+# hide text, so attacker text cannot forge an extra line or flip the words of an alert.
+_CTRL = re.compile("[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]")
+MAX_SESSIONS = 20000          # v0.8.2 (H3): enforced when a session is created, not only when pruning
+MAX_ATTACK_KEYS = 32          # v0.8.2 (H2): attack parameters remembered per visitor
+MAX_ATTACK_VALUES = 8         # ... and distinct values per parameter
+MAX_ATTACK_VALUE_LEN = 256
 RANK = {name: i for i, name in enumerate(fp.LEVELS)}
 AI_RANK = {"low": 0, "medium": 1, "high": 2}
 HEADLINES = ("honeytoken_used", "prompt_canary", "token_handoff", "isolated", "fake_shell")
@@ -94,7 +100,8 @@ class Engine:
         self.tokens = Honeytokens(cfg.data_dir)
         self.mirage = Mirage(self.tokens["mint_key"], cfg.moving_target, cfg.rotate_minutes, cfg.rotate_banners, cfg.server_header)
         # v0.8.1: read the real machine once, so every door agrees with it (finding B3)
-        self.host = hostfacts.read(cfg.host_ssh_port) if cfg.anchor_to_host else hostfacts.HostFacts()
+        self.host = (hostfacts.read(cfg.host_ssh_port, root=hostfacts.host_root(cfg.host_root)) if cfg.anchor_to_host
+                     else hostfacts.HostFacts())
         if self.host.ssh_banner:
             self.mirage.anchor_ssh = self.host.ssh_banner
         self.personas = Personas(cfg.brand, anchor=self.host if self.host else None)
@@ -103,7 +110,7 @@ class Engine:
         self.families = Families()
         self.notifier = notifier or Notifier(cfg)
         self.notifier.engine = self
-        self.sessions: dict[str, Session] = {}
+        self.sessions: collections.OrderedDict[str, Session] = collections.OrderedDict()   # oldest activity first
         self.events_path = os.path.join(cfg.log_dir, "events.jsonl")
         self.alerts_path = os.path.join(cfg.log_dir, "alerts.jsonl")
         self.recent_alerts: collections.deque = collections.deque(maxlen=200)
@@ -122,7 +129,11 @@ class Engine:
         self._prune(ts)
         session = self.sessions.get(ip)
         if session is None:
+            while len(self.sessions) >= MAX_SESSIONS:   # under a flood: the least recently active goes first
+                self.sessions.popitem(last=False)
             session = self.sessions[ip] = Session(ip, ts)
+        else:
+            self.sessions.move_to_end(ip)
         session.last = ts
         session.count += 1
         session.times.append(ts)
@@ -177,8 +188,14 @@ class Engine:
             session.cadence = session.cadence or shape
         for cls in detail.get("payloads") or ():
             session.payload_classes.add(cls)
-        for param, value in (detail.get("attack_params") or {}).items():
-            session.attack_values.setdefault(param, set()).add(value)
+        for param, value in list((detail.get("attack_params") or {}).items())[:MAX_ATTACK_KEYS]:
+            values = session.attack_values.get(param)
+            if values is None:
+                if len(session.attack_values) >= MAX_ATTACK_KEYS:
+                    continue
+                values = session.attack_values[param] = set()
+            if len(values) < MAX_ATTACK_VALUES:
+                values.add(str(value)[:MAX_ATTACK_VALUE_LEN])
         if len(session.payload_classes) >= 3 or any(len(v) >= 3 for v in session.attack_values.values()):
             new.add("adaptive")
         if len(session.times) >= 15 and ts - session.times[-15] <= 10:
@@ -402,6 +419,5 @@ class Engine:
         expired = [ip for ip, item in self.quarantine.items() if item["until"] <= ts]
         for ip in expired:
             del self.quarantine[ip]
-        if len(self.sessions) > 20000:  # hard cap under a flood: drop the oldest
-            for ip, _ in sorted(self.sessions.items(), key=lambda kv: kv[1].last)[:5000]:
-                del self.sessions[ip]
+        while len(self.sessions) > MAX_SESSIONS:  # hard cap under a flood: drop the least recently active
+            self.sessions.popitem(last=False)

@@ -204,7 +204,7 @@ def run(server, langs, pause: float = 1.2, verbose: bool = True, out=sys.stdout)
             with socket.create_connection(("127.0.0.1", tcp["redis"]), timeout=wait, source_address=(AGENT, 0)) as sock:
                 sock.settimeout(wait)
                 sock.sendall(b"PING\r\n")
-                answered = b"PONG" in sock.recv(64)
+                answered = sock.recv(64).startswith((b"+", b"-"))  # any Redis reply (NOAUTH since 0.8.2)
         except OSError:
             answered = False
         door_ok = answered if contain else not answered

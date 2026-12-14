@@ -22,6 +22,8 @@ DEFAULTS = {
         "bind": "0.0.0.0", "ports": "8080", "tls_ports": "", "tls_cert": "", "tls_key": "",
         "brand": "Northgate Logistics", "server_header": "nginx", "tarpit": "yes", "tarpit_delay": "3",
         "trust_forwarded_for": "no",
+        # v0.8.2: X-Forwarded-For is believed only when the connection comes from one of these proxies
+        "trusted_proxies": "127.0.0.1, ::1",
     },
     "tcp": {"bind": "0.0.0.0", "ssh": "2222", "telnet": "2323", "redis": "6379",
             "ftp": "0", "smtp": "0", "mysql": "0", "rdp": "0", "smb": "0", "elasticsearch": "0"},
@@ -41,6 +43,12 @@ DEFAULTS = {
         "per_visitor_tokens": "yes", "lures": "yes", "decoy_vulnerabilities": "yes",
         # v0.8.1: every door agrees with the real machine (OS, kernel, SSH version), for every visitor
         "anchor_to_host": "yes", "host_ssh_port": "22",
+        # v0.8.2: where the host's /etc is (in a container: the host's files mounted read-only). Empty = / or
+        # the SARAB_HOST_ROOT environment variable
+        "host_root": "",
+        # v0.8.2: the notice line before the SSH version line. auto = off when anchored to the host (a real
+        # OpenSSH never sends one), on otherwise. yes or no to choose.
+        "ssh_preamble": "auto",
         # v0.8.1: where the hidden notices for AI agents are shown: all, or a list such as html, env, robots
         "lure_channels": "all",
     },
@@ -106,6 +114,7 @@ class Config:
     tarpit: bool = True
     tarpit_delay: float = 3.0
     trust_forwarded_for: bool = False
+    http_trusted_proxies: list = field(default_factory=lambda: [ipaddress.ip_network("127.0.0.1/32"), ipaddress.ip_network("::1/128")])
     tcp_bind: str = "0.0.0.0"
     tcp_doors: dict[str, int] = field(default_factory=lambda: {"ssh": 2222, "telnet": 2323, "redis": 6379})
     inventory: list[str] = field(default_factory=list)
@@ -133,6 +142,8 @@ class Config:
     decoy_vulnerabilities: bool = True
     anchor_to_host: bool = True
     host_ssh_port: int = 22
+    host_root: str = ""
+    ssh_preamble: str = "auto"
     lure_channels: tuple = LURE_CHANNELS
     quarantine: bool = True
     quarantine_level: str = "critical"
@@ -170,6 +181,12 @@ class Config:
 
     def lure_on(self, channel: str) -> bool:
         return self.lures and channel in self.lure_channels
+
+    def ssh_preamble_on(self) -> bool:
+        """The notice line before the SSH version line (v0.8.2): off by default when anchored to the host."""
+        if self.ssh_preamble == "auto":
+            return not self.anchor_to_host and self.lure_on("ssh")
+        return self.ssh_preamble == "yes" and self.lure_on("ssh")
 
 
 def load(path: str | None = None) -> Config:
@@ -236,6 +253,17 @@ def load(path: str | None = None) -> Config:
     host_ssh_port = int(dec["host_ssh_port"] or 0)
     if not 0 <= host_ssh_port <= 65535:
         raise ValueError("[deception] host_ssh_port must be between 0 and 65535")
+    ssh_preamble = dec["ssh_preamble"].strip().lower() or "auto"
+    ssh_preamble = {"on": "yes", "true": "yes", "1": "yes", "off": "no", "false": "no", "0": "no"}.get(ssh_preamble, ssh_preamble)
+    if ssh_preamble not in ("auto", "yes", "no"):
+        raise ValueError("[deception] ssh_preamble must be auto, yes or no")
+    host_root = dec["host_root"].strip()
+    if host_root and not os.path.isabs(host_root):
+        raise ValueError("[deception] host_root must be an absolute path, for example /host")
+    http_proxies = []
+    for item in h["trusted_proxies"].replace(";", ",").split(","):
+        if item.strip():
+            http_proxies.append(ipaddress.ip_network(item.strip(), strict=False))
     style = a["style"].strip().lower()
     if style not in ("short", "full"):
         raise ValueError("[alerts] style must be short or full")
@@ -257,7 +285,7 @@ def load(path: str | None = None) -> Config:
         tls_cert=h["tls_cert"].strip(), tls_key=h["tls_key"].strip(), brand=h["brand"].strip(),
         server_header=h["server_header"].strip(), tarpit=_bool(h["tarpit"]),
         tarpit_delay=max(0.0, min(30.0, float(h["tarpit_delay"]))),
-        trust_forwarded_for=_bool(h["trust_forwarded_for"]), tcp_bind=t["bind"].strip(), tcp_doors=tcp_doors,
+        trust_forwarded_for=_bool(h["trust_forwarded_for"]), http_trusted_proxies=http_proxies, tcp_bind=t["bind"].strip(), tcp_doors=tcp_doors,
         inventory=[p.strip().lower() for p in parser["inventory"]["products"].split(",") if p.strip()],
         min_level=min_level, webhook_url=a["webhook_url"].strip(),
         telegram_bot_token=a["telegram_bot_token"].strip(), telegram_chat_id=a["telegram_chat_id"].strip(), telegram_max_per_hour=max(1, min(1000, int(a["telegram_max_per_hour"]))),
@@ -269,6 +297,7 @@ def load(path: str | None = None) -> Config:
         per_visitor_tokens=_bool(dec["per_visitor_tokens"]), lures=_bool(dec["lures"]),
         decoy_vulnerabilities=_bool(dec["decoy_vulnerabilities"]),
         anchor_to_host=_bool(dec["anchor_to_host"]), host_ssh_port=host_ssh_port, lure_channels=lure_channels,
+        host_root=host_root, ssh_preamble=ssh_preamble,
         isolation_mode=isolation_mode, isolation_grace_seconds=grace,
         quarantine=_bool(resp["quarantine"]),
         quarantine_level=quarantine_level, quarantine_on_ai=_bool(resp["quarantine_on_ai"]),

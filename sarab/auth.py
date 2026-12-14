@@ -32,8 +32,10 @@ IDLE_MINUTES = 30                    # default: signed out after this long witho
 MAX_SESSIONS = 200
 FAIL_WINDOW = 600        # wrong passwords are counted over 10 minutes
 FAIL_LIMIT = 5           # per address
-GLOBAL_FAIL_LIMIT = 30   # all addresses together: slows a spread-out guessing attack
+GLOBAL_FAIL_LIMIT = 30   # all addresses together: from here every attempt is slowed down (never refused)
 LOCK_SECONDS = 900
+MAX_DELAY = 10.0         # longest wait before a password is checked
+MAX_TRACKED = 5000       # addresses with wrong passwords remembered at once
 NAME_OK = re.compile(r"[A-Za-z0-9._@-]{1,64}")
 
 
@@ -108,9 +110,15 @@ def client_address(peer: str, headers: dict, trusted) -> str:
 
 
 class Gate:
-    """Sessions and the wrong-password lockout. Everything is in memory."""
+    """Sessions and the wrong-password lockout. Everything is in memory.
 
-    def __init__(self, login_path: str, override_path: str = "", store_path: str = "", idle_minutes: int = IDLE_MINUTES):
+    v0.8.2 (M2): the lockout is per address only. Wrong passwords from many addresses together slow every
+    attempt down instead of refusing everyone, so nobody can lock the owner out. Addresses for which `exempt`
+    is true ([trust] ignore_ips) are never locked out, only slowed down."""
+
+    def __init__(self, login_path: str, override_path: str = "", store_path: str = "", idle_minutes: int = IDLE_MINUTES,
+                 exempt=None):
+        self.exempt = exempt or (lambda who: False)
         self.login_path = login_path
         self.override_path = override_path
         self.store_path = store_path
@@ -131,11 +139,25 @@ class Gate:
         return main
 
     def _fail(self, who: str, now: float) -> None:
+        if who not in self.fails and len(self.fails) >= MAX_TRACKED:
+            self.fails.pop(next(iter(self.fails)))
         self.fails.setdefault(who, []).append(now)
         self.global_fails.append(now)
-        if len(self.fails[who]) >= FAIL_LIMIT:
+        del self.global_fails[:-1000]
+        if len(self.fails[who]) >= FAIL_LIMIT and not self.exempt(who):
             self.locked[who] = now + LOCK_SECONDS
             print(f"sarab: dashboard login locked for {who} after {FAIL_LIMIT} wrong passwords", flush=True)
+
+    def delay(self, who: str) -> float:
+        """Seconds to wait before checking a password from this address: grows with its own wrong passwords,
+        and a little with everyone's when many addresses guess at once."""
+        now = time.time()
+        self._prune(now)
+        own = len(self.fails.get(who, ()))
+        wait = 0.0 if own == 0 else min(MAX_DELAY, 0.5 * 2 ** (own - 1))
+        if len(self.global_fails) >= GLOBAL_FAIL_LIMIT:
+            wait += min(MAX_DELAY / 2, 0.1 * (len(self.global_fails) - GLOBAL_FAIL_LIMIT + 10))
+        return min(MAX_DELAY, wait)
 
     @staticmethod
     def _key(token: str) -> str:
@@ -225,7 +247,7 @@ class Gate:
     def is_locked(self, who: str) -> bool:
         now = time.time()
         self._prune(now)
-        return who in self.locked or len(self.global_fails) >= GLOBAL_FAIL_LIMIT
+        return who in self.locked and not self.exempt(who)
 
     def attempt(self, who: str, name: str, password: str):
         """Return a new session token on success, else None. Always spends the same hashing time."""

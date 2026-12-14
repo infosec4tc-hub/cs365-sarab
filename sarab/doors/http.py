@@ -17,9 +17,11 @@ import asyncio
 import hashlib
 import ipaddress
 import re
+import secrets
 from email.utils import formatdate
 from urllib.parse import parse_qsl, unquote_plus, urlsplit
 
+from .. import auth
 from .. import fingerprint as fp
 from .. import lures
 from ..engine import Engine
@@ -27,6 +29,9 @@ from . import content
 
 MAX_HEAD = 16 * 1024
 MAX_BODY = 64 * 1024
+MAX_ATTACK_PARAMS = 20      # v0.8.2: parameters with an attack payload kept per request
+# v0.8.2: what an isolated visitor still gets as a real web server would answer it, not the archive
+STATIC_ASSET = re.compile(r"\.(css|js|mjs|map|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|eot)$", re.I)
 REASONS = {200: "OK", 204: "No Content", 302: "Found", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found"}
 
 LOGIN_ROUTES = [
@@ -41,6 +46,16 @@ HUNT = re.compile(
     r"\.(env|ya?ml|json|conf|cfg|ini|sql|bak|old|backup|txt|xml|properties|pem|key|log|toml|php|py|sh|zip|tar|gz)$"
     r"|secret|credential|passw|token|api[-_]?key|config|backup|dump|private|\.aws|\.ssh|\.docker|\.kube|\.npmrc|\.pgpass"
     r"|wp-config|internal|vault|\.git|kubeconfig|terraform|ansible|jenkins|id_rsa|id_ed25519", re.I)
+
+
+# v0.8.2 (M5i): the session cookie a real product of that kind would set, random for every sign-in
+COOKIE_NAMES = {"portal": "PHPSESSID", "cms": "wordpress_logged_in_{h}", "dbadmin": "phpMyAdmin", "vpn": "SVPNCOOKIE"}
+
+
+def session_cookie(style: str | None) -> str:
+    name = COOKIE_NAMES.get(style or "portal", "PHPSESSID").format(h=secrets.token_hex(16))
+    value = secrets.token_hex(13) if name in ("PHPSESSID", "phpMyAdmin") else secrets.token_urlsafe(24)
+    return f"{name}={value}; path=/; HttpOnly"
 
 
 def mask(password: str) -> str:
@@ -83,7 +98,9 @@ class HttpDoors:
         match = re.match(r"^([A-Z]{3,10}) (\S{1,8000}) HTTP/1\.[01]$", lines[0])
         if not match:
             self._non_http(ip, port, head)
-            await self._send(writer, 400, b"Bad Request", "text/plain")
+            # v0.8.2: the same server, and the same error page, as every other answer to this address
+            server = self.server_for(ip)
+            await self._send(writer, 400, content.error_page(400, server), "text/html", server=server)
             return
         headers = {}
         for line in lines[1:]:
@@ -99,16 +116,33 @@ class HttpDoors:
             body = b""
         request = Request(match.group(1), match.group(2), headers, body)
         if self.cfg.trust_forwarded_for and headers.get("x-forwarded-for"):
-            candidate = headers["x-forwarded-for"].split(",")[0].strip()
-            try:
-                ip = str(ipaddress.ip_address(candidate))
-            except ValueError:
-                pass
+            ip = self.forwarded_for(ip, headers)
         status, ctype, payload, extra_headers, delay = self.route(request, ip, port)
-        server = self.engine.mirage.http_server()
+        server = self.server_for(ip)
         if delay:
             await asyncio.sleep(delay)
         await self._send(writer, status, payload, ctype, extra_headers, head_only=request.method == "HEAD", server=server)
+
+    def forwarded_for(self, peer: str, headers: dict) -> str:
+        """v0.8.2 (M1): X-Forwarded-For counts only when the connection comes from one of [http] trusted_proxies,
+        never from any visitor. An address with an IPv6 scope id (fe80::1%eth0) is refused."""
+        address = auth.client_address(peer, headers, self.cfg.http_trusted_proxies)
+        try:
+            parsed = ipaddress.ip_address(address)
+        except ValueError:
+            return peer
+        if getattr(parsed, "scope_id", None):
+            return peer
+        return str(parsed)
+
+    def server_for(self, ip: str) -> str:
+        """The web server header this address sees. Anchored to the host: the persona's, which matches the
+        operating system; otherwise the rotating mirage value."""
+        if self.cfg.server_header.lower() != "nginx":
+            return self.cfg.server_header
+        if self.engine.host:
+            return self.engine.persona(ip).http_server
+        return self.engine.mirage.http_server()
 
     def _non_http(self, ip: str, port: int, data: bytes) -> None:
         note = "tls_client_hello" if data[:2] == b"\x16\x03" else "not_http"
@@ -166,7 +200,12 @@ class HttpDoors:
         query = dict(params)
         form = parse_qsl(body_text, keep_blank_values=True) if "form" in req.headers.get("content-type", "") else []
         payloads = set(fp.payload_classes(unquote_plus(req.target))) | set(fp.payload_classes(body_text))
-        attack_params = {f"{low}:{name}": value[:160] for name, value in params + form if fp.payload_classes(value)}
+        attack_params = {}
+        for name, value in params + form:   # v0.8.2 (H2): bounded, whatever the request holds
+            if len(attack_params) >= MAX_ATTACK_PARAMS:
+                break
+            if fp.payload_classes(value):
+                attack_params[f"{low[:120]}:{name[:120]}"] = value[:160]
         if payloads:
             signals.append("attack_payload")
             detail["payloads"] = sorted(payloads)
@@ -265,7 +304,7 @@ class HttpDoors:
             injected = "command_injection" in payloads or any(ch in host for ch in ";|`&") or "$(" in host
             if injected:
                 signals.append("fake_exploit")
-            kind, ctype, payload = "decoy_vuln", "text/plain", content.ping_output(host, injected)
+            kind, ctype, payload = "decoy_vuln", "text/plain", content.ping_output(host, injected, self._persona.hostname, self._persona.kernel)
         elif low.startswith("/api/v1/users"):
             signals.append("probe_path")
             kind, ctype, payload = "probe", "application/json", content.users_json()
@@ -304,7 +343,7 @@ class HttpDoors:
                 kind, delay = "login_attempt", 1.2 if cfg.tarpit else 0.0
                 detail["username"], detail["password_masked"] = user[:80], mask(password)
                 if used:  # a fake credential "works" and leads into the endless archive
-                    status, headers = 302, {"Location": "/portal/archive/", "Set-Cookie": "session=" + tokens["maze_seed"] + "; HttpOnly; Path=/"}
+                    status, headers = 302, {"Location": "/portal/archive/", "Set-Cookie": session_cookie(login_style)}
                 else:
                     payload = content.login(brand, login_style, self.lure("html"), error=True)
             else:
@@ -319,12 +358,22 @@ class HttpDoors:
                 signals.append("probe_path")
 
         if isolated and kind != "prompt_canary":
-            # Isolated: whatever it asks for, it gets one more slow folder of the endless archive.
+            # Isolated: whatever page it asks for, it gets one more slow folder of the endless archive. The
+            # files every browser and crawler fetches still answer as a real server would (v0.8.2, M5j).
             detail["isolated"] = True
-            mirage.pop_shown(ip)   # the maze page shows no notice
-            status, ctype, headers = 200, "text/html; charset=utf-8", {}
-            payload = content.maze(brand, tokens["maze_seed"], hashlib.sha256(path.encode()).hexdigest()[:14])
-            delay = max(delay, self._tarpit())
+            mirage.pop_shown(ip)   # no notice from here on
+            headers = {}
+            if low == "/robots.txt":
+                status, ctype, payload = 200, "text/plain", content.robots(names["keys"], names["backup"], "")
+            elif low == "/favicon.ico":
+                status, ctype, payload = 204, "text/html; charset=utf-8", b""
+            elif STATIC_ASSET.search(low):
+                server = self.server_for(ip)
+                status, ctype, payload = 404, "text/html", content.error_page(404, server)
+            else:
+                status, ctype = 200, "text/html; charset=utf-8"
+                payload = content.maze(brand, tokens["maze_seed"], hashlib.sha256(path.encode()).hexdigest()[:14])
+                delay = max(delay, self._tarpit())
 
         self.engine.record(ip, "http", port, kind, signals, family=family, status=status, **detail)
         return status, ctype, payload, headers, delay

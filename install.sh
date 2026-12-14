@@ -68,7 +68,12 @@ fi
 if [ "$TLS" -eq 1 ] && [ ! -f /etc/sarab/tls.key ]; then
   command -v openssl >/dev/null || die "--tls needs openssl. Run: sudo apt-get install -y openssl"
   say "Creating a self-signed certificate for the HTTPS fake door"
-  openssl req -x509 -newkey rsa:2048 -nodes -days 825 -subj "/CN=portal.internal" \
+  # v0.8.2: named after this machine, like the certificate a real server's admin would make, not a fixed name
+  # every copy of Sarab shares. Set SARAB_TLS_NAME to use another name.
+  TLS_NAME="${SARAB_TLS_NAME:-$(hostname -f 2>/dev/null || hostname)}"
+  TLS_NAME="$(printf '%s' "$TLS_NAME" | tr -cd 'A-Za-z0-9.-' | cut -c1-63)"
+  [ -n "$TLS_NAME" ] || TLS_NAME="localhost"
+  openssl req -x509 -newkey rsa:2048 -nodes -days 825 -subj "/CN=$TLS_NAME" -addext "subjectAltName=DNS:$TLS_NAME" \
     -keyout /etc/sarab/tls.key -out /etc/sarab/tls.crt >/dev/null 2>&1
   chown root:sarab /etc/sarab/tls.key /etc/sarab/tls.crt
   chmod 0640 /etc/sarab/tls.key /etc/sarab/tls.crt

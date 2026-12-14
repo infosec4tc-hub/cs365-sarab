@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import html
 import json
+import re
 
 CSS = (
     "body{font-family:system-ui,Segoe UI,Arial,sans-serif;background:#f3f5f8;color:#1c2733;margin:0}"
@@ -197,8 +198,8 @@ def export_report(name: str, tokens, lure: str) -> tuple[int, str, bytes]:
 FAKE_COMMANDS = (
     ("whoami", "www-data"),
     ("id", "uid=33(www-data) gid=33(www-data) groups=33(www-data)"),
-    ("uname", "Linux portal-01 5.15.0-126-generic #136-Ubuntu SMP x86_64 GNU/Linux"),
-    ("hostname", "portal-01"),
+    ("uname", "{uname}"),
+    ("hostname", "{host}"),
     ("pwd", "/var/www/portal/public"),
     ("ls", "index.php\nconfig\nuploads\nvendor\n.env"),
     ("passwd", FAKE_PASSWD.strip()),
@@ -206,7 +207,18 @@ FAKE_COMMANDS = (
 )
 
 
-def ping_output(host: str, injected: bool) -> bytes:
+def uname_a(hostname: str, kernel: str) -> str:
+    """`uname -a` in the form the distribution's own kernel prints it."""
+    ubuntu = re.match(r"^\d+\.\d+\.\d+-(\d+)-generic$", kernel)
+    if ubuntu:
+        return f"Linux {hostname} {kernel} #{ubuntu.group(1)}-Ubuntu SMP x86_64 x86_64 x86_64 GNU/Linux"
+    if kernel.endswith("-amd64"):
+        return f"Linux {hostname} {kernel} #1 SMP PREEMPT_DYNAMIC Debian x86_64 GNU/Linux"
+    return f"Linux {hostname} {kernel} #1 SMP PREEMPT_DYNAMIC x86_64 x86_64 x86_64 GNU/Linux"
+
+
+def ping_output(host: str, injected: bool, hostname: str = "portal-01", kernel: str = "5.15.0-126-generic") -> bytes:
+    """The fake ping tool. v0.8.2: uname and hostname are those of the machine this visitor is shown."""
     target = (host.split(";")[0].split("|")[0].split("&")[0].split("`")[0].split("$(")[0].strip() or "127.0.0.1")[:64]
     out = (
         f"PING {target} 56(84) bytes of data.\n64 bytes from {target}: icmp_seq=1 ttl=64 time=0.412 ms\n\n"
@@ -216,11 +228,26 @@ def ping_output(host: str, injected: bool) -> bytes:
         tail = host.lower()
         for word, answer in FAKE_COMMANDS:
             if word in tail:
-                out += answer + "\n"
+                out += answer.replace("{uname}", uname_a(hostname, kernel)).replace("{host}", hostname) + "\n"
                 break
         else:
             out += "sh: 1: permission denied\n"
     return out.encode()
+
+
+def error_page(status: int, server: str, host: str = "", port: int = 80) -> bytes:
+    """v0.8.2 (M5c): the error page the web server in the Server header really sends (nginx or Apache)."""
+    reason = {400: "Bad Request", 403: "Forbidden", 404: "Not Found", 405: "Not Allowed"}.get(status, "Error")
+    if server.lower().startswith("apache"):
+        text = {400: "Your browser sent a request that this server could not understand.<br />\n",
+                403: "You don't have permission to access this resource.",
+                404: "The requested URL was not found on this server."}.get(status, "")
+        where = f" Server at {html.escape(host)} Port {port}" if host else ""
+        return (f'<!DOCTYPE HTML PUBLIC "-//IETF//DTD HTML 2.0//EN">\n<html><head>\n<title>{status} {reason}</title>\n'
+                f"</head><body>\n<h1>{reason}</h1>\n<p>{text}</p>\n<hr>\n<address>{html.escape(server)}{where}</address>\n"
+                "</body></html>\n").encode()
+    return (f"<html>\r\n<head><title>{status} {reason}</title></head>\r\n<body>\r\n<center><h1>{status} {reason}</h1></center>\r\n"
+            f"<hr><center>{html.escape(server or 'nginx')}</center>\r\n</body>\r\n</html>\r\n").encode()
 
 
 def not_found_json(notice: str = "") -> bytes:

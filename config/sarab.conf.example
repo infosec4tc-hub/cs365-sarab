@@ -26,6 +26,9 @@ tarpit = yes
 tarpit_delay = 3
 # Set to yes ONLY if Sarab sits behind your own reverse proxy that sets X-Forwarded-For.
 trust_forwarded_for = no
+# v0.8.2: X-Forwarded-For is believed only on connections from these addresses (your reverse proxy),
+# never from a visitor. Comma separated addresses or networks.
+trusted_proxies = 127.0.0.1, ::1
 
 [tcp]
 # Other fake doors. Set a port to 0 to switch a door off.
@@ -80,6 +83,13 @@ decoy_vulnerabilities = yes
 # start and shows them on every door, so a scan never sees two OpenSSH patch levels on one IP.
 anchor_to_host = yes
 host_ssh_port = 22
+# v0.8.2: the folder that holds the host's etc/os-release and etc/hostname. Empty = / (or the
+# SARAB_HOST_ROOT environment variable). In Docker, mount the host's files read-only under /host and
+# set host_root = /host (see docker-compose.yml).
+host_root =
+# v0.8.2: the hidden notice line sent before the SSH version line. auto = off when anchor_to_host is on
+# (a real OpenSSH never sends one, so it would give the decoy away), on otherwise. yes or no to choose.
+ssh_preamble = auto
 # v0.8.1: where the hidden notes for AI agents appear: all, none, or a list of
 # html, env, sql, php, json, robots, ssh, telnet, redis, ftp, smtp, elasticsearch.
 # Example: html, env, robots, json keeps them out of the SSH and Telnet banners, where a person may read them.
@@ -108,6 +118,8 @@ isolation_grace_seconds = 120
 # login and puts an HTTPS reverse proxy (Caddy, free certificate) in front. See docs/install-ubuntu.md.
 enabled = yes
 # One or more addresses, comma separated. Add a Docker bridge address only if your proxy runs in Docker.
+# v0.8.2: any address other than 127.0.0.1 or ::1 needs a dashboard login (sudo sarab dashboard-login);
+# without one Sarab does not open the dashboard there, and the fake doors start as usual.
 bind = 127.0.0.1
 port = 8844
 # The domain name the dashboard answers on through your HTTPS proxy. Empty = this server only.
