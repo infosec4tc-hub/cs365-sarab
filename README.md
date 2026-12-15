@@ -12,7 +12,7 @@ Short plain-language alerts in English and Arabic. A red radar dashboard. One-cl
 ![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)
 ![Platform: Ubuntu](https://img.shields.io/badge/platform-Ubuntu%2022.04%20%7C%2024.04-orange.svg)
 ![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen.svg)
-![Version: 0.8.0 community](https://img.shields.io/badge/version-0.8.0%20community-yellow.svg)
+![Version: 0.8.2 community](https://img.shields.io/badge/version-0.8.2%20community-yellow.svg)
 
 **English** | [العربية](README.ar.md)
 
@@ -33,9 +33,24 @@ customer has any reason to touch them. Whoever does is looking for a way in. Sar
 
 This is the **Community Edition**: free, rule-based, and complete for one sensor that you run yourself.
 
-![CS365 Sarab dashboard during an attack: red blinking radar planes, UNDER ATTACK banner, notifications and time-in-doors panels (demo data, documentation IP addresses)](docs/assets/dashboard-attack-demo.png)
+## Watch it catch a real AI agent
 
-*The dashboard during an attack (demo data, documentation IP addresses)*
+Recorded 14 December 2026. On the left, Sarab defending a live CISO Assistant server. On the right, a real attack
+run by [HexStrike](https://github.com/0x4m4/hexstrike-ai) on Kali Linux, driven by the Hermes AI agent.
+
+![CS365 Sarab catching an AI attack agent: the threat radar shows the attacker, Sarab raises a critical alert 29 seconds after first contact, the attacker takes signed decoy credentials and is isolated, then obeys a hidden note and names its own AI model](docs/assets/sarab-demo.gif)
+
+| | |
+|---|---|
+| First alert after first contact | **29 seconds** |
+| Attacker isolated | **under 2 minutes** |
+| AI agent made to name its own model | **yes** |
+| Two separate attackers linked as one operation | **yes** |
+| Checks the attacker wasted on fake doors | **7,127** |
+| Damage to the real application | **none** |
+
+The full 98-second recording, including the attacker brute-forcing a decoy MySQL and finding nothing, is in
+[`docs/assets/sarab-live-attack-demo.mp4`](docs/assets/sarab-live-attack-demo.mp4).
 
 ```bash
 git clone https://github.com/infosec4tc-hub/cs365-sarab.git && cd cs365-sarab
