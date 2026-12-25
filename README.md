@@ -62,7 +62,8 @@ python3 -m sarab demo        # watch all four defences fire against a simulated 
 ## Community Edition and full edition
 
 Everything a small team needs to catch and contain AI-driven attackers on its own network is free. The full edition
-adds what larger organisations, managed security providers and regulated companies need.
+adds what larger organisations, managed security providers and regulated companies need — led by the **Sarab AI
+agent**, which keeps misleading an attacker on its own and blocks on your word or by itself.
 
 | | Community (free) | Full edition (paid) |
 |---|---|---|
@@ -75,6 +76,9 @@ adds what larger organisations, managed security providers and regulated compani
 | One-click cloud deploy and Docker | Yes | Yes |
 | Believable fake machines per attacker (door profiles and per-attacker personas) | No | Yes |
 | AI analyst, AI decoy writer and AI fake shell (OpenRouter or a compatible endpoint) | No | Yes |
+| **Sarab AI agent:** works out the attacker's goal, plants the next decoy and keeps misleading it on its own | No | Yes |
+| Block controls: you press Block (or "keep misleading"), or the agent auto-blocks a critical attacker | No | Yes |
+| AI settings in the dashboard: OpenRouter API key and model, each AI feature on or off | No | Yes |
 | OT doors: Modbus, S7, DNP3, BACnet | No | Yes |
 | Firewall block-list feed and nftables hard block | No | Yes |
 | SIEM: syslog CEF and Wazuh rules with active response | No | Yes |
